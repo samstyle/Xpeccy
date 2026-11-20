@@ -217,7 +217,7 @@ void pc98xx_mem_map(Computer* comp) {
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
 	comp->DIPSW2 = 0x23;	// b2:40cpl
-	comp->DIPSW3 = 0x20;
+	comp->DIPSW3 = 0x20;	// b0:fixed fdc type
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
 	comp->portC = 0xff;
@@ -243,6 +243,9 @@ void pc98xx_reset(Computer* comp) {
 	pic_reset(comp->mpic);
 	pic_reset(comp->spic);
 	uart_reset(comp->uart);
+	if (comp->DIPSW3 & 1) {			// 1:fixed
+		fdc_set_hd(comp->dif->fdc, !!(comp->DIPSW3 & 2));	// 0:DD, 1:HD
+	}
 }
 
 // DIPSW1
@@ -265,7 +268,7 @@ void pc98xx_reset(Computer* comp) {
 // b7	gdc dot clk: 0:5mhz, 1:2.5MHz	(640/320 dots/line)
 
 // DIPSW3
-// b0	0:auto detect fdd type (by default see b1)
+// b0	0:fdd type may be switched (port BE), 1:fixed mode (see b1)
 // b1	0:fdd is dd, 1:fdd is hd
 // b2	-
 // b3	-
@@ -377,13 +380,15 @@ void pc98xx_rtc_wr(Computer* comp, int adr, int val) {
 
 static const int dma_ctrl_regs[8] = {DMA_CR, DMA_RR, DMA_CMR, DMA_MR, DMA_BTR, DMA_RES, DMA_MRES, DMA_WAMR};
 
+// 11:cmd, 13:request, 15:single mask, 17:mode, 19:clear byte pointer flip/flop, 1b:mask clear, 1d:clear mask?, 1f:all mask
 int pc98xx_dma_rd(Computer* comp, int adr) {
 	int res = -1;
 	int ch = (adr >> 2) & 3;
 	if (adr & 0x20) {
 		// bank
 		switch ((adr >> 1) & 3) {
-			case 0: res = dma_rd(comp->dma1, DMA_CH_PAR, 2); break;
+			case 0: res = dma_rd(comp->dma1, DMA_CH_PAR, 1); break;
+			case 1: res = dma_rd(comp->dma1, DMA_CH_PAR, 2); break;
 			case 2: res = dma_rd(comp->dma1, DMA_CH_PAR, 3); break;
 			case 3: res = dma_rd(comp->dma1, DMA_CH_PAR, 0); break;
 		}
@@ -397,13 +402,13 @@ int pc98xx_dma_rd(Computer* comp, int adr) {
 
 void pc98xx_dma_wr(Computer* comp, int adr, int val) {
 	int ch = (adr >> 2) & 3;
-	if (adr & 0x20) {
+	if (adr & 0x20) {				// 21,23,25,27: bank
 		switch ((adr >> 1) & 3) {
-			case 0: dma_wr(comp->dma1, DMA_CH_PAR, 2, val); break;
+			case 0: dma_wr(comp->dma1, DMA_CH_PAR, 1, val); break;
+			case 1: dma_wr(comp->dma1, DMA_CH_PAR, 2, val); break;
 			case 2: dma_wr(comp->dma1, DMA_CH_PAR, 3, val); break;
 			case 3: dma_wr(comp->dma1, DMA_CH_PAR, 0, val); break;
 		}
-		// bank
 	} else if (adr & 0x10) {	// b1,2,3 = command
 		dma_wr(comp->dma1, dma_ctrl_regs[(adr >> 1) & 7], 0, val);
 	} else {		// b1 = adr/cnt, b2,3 = channel
@@ -770,7 +775,15 @@ void pc98xx_fnt_wr(Computer* comp, int adr, int val) {
 int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 	adr = (adr >> 1) & 3;
 	if (ext) adr |= 4;		// external (fdc2)
-	if (comp->regBE & 1) adr ^= 4;	// swap int/ext
+	if (comp->DIPSW3 & 1) {		// fixed
+		if (comp->DIPSW3 & 2) {	// 1mb (int. 90-6)
+			adr &= 3;
+		} else {		// 640kb (int. c8-e)
+			adr |= 4;
+		}
+	} else if (comp->regBE & 1) {
+		adr ^= 4;	// swap int/ext
+	}
 	return adr;
 }
 
@@ -785,7 +798,7 @@ int pc98xx_fdc_rd(Computer* comp, int adr) {
 void pc98xx_fdc_wr(Computer* comp, int adr, int val) {
 //	printf("FDC1: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
 	adr = pc98xx_fdc_adr(comp, adr, 0);
-	difOut(comp->dif, adr, val, 0);
+	difOut(comp->dif, adr, val, (comp->regBE & 4));
 }
 
 int pc98xx_fdc2_rd(Computer* comp, int adr) {
@@ -798,6 +811,7 @@ int pc98xx_fdc2_rd(Computer* comp, int adr) {
 
 void pc98xx_fdc2_wr(Computer* comp, int adr, int val) {
 //	printf("FDC2: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
+//	if (((adr & 0x06) == 0x04) && (comp->regBE & 4)) val |= 8;	// force motor on if BE&4
 	adr = pc98xx_fdc_adr(comp, adr, 1);
 	difOut(comp->dif, adr, val, 0);
 }
@@ -867,12 +881,21 @@ void pc98xx_f55_wr(Computer* comp, int adr, int val) {
 }
 
 // be: flp flags
-// b0: switch address (swap fdc1/fdc2)
-// b1: flop capacity (1MB/640KB)
-// b2: sw3-0
-// b3: sw3-1
+// b0: select interface address space: 0-c8/ca/cc/ce (640KB), 1-90/92/94/96 (1MB)
+// b1: density for internal fdc (1:1MB / 0:640KB) - set dd/hd
+// b2: rd:sw3-0		wr:emton for internal fdc (0:allways flp motor on, 1:controlled by reg94). motor for fdc2 is controlled by regCC
+// b3: rd:sw3-1		wr: -
 void pc98xx_be_wr(Computer* comp, int adr, int val) {
-	comp->regBE = val & 3;
+	comp->regBE = val;
+	if (!(comp->DIPSW3 & 1)) {
+		fdc_set_hd(comp->dif->fdc, !!(val & 2));
+	}
+	if (!(val & 4)) {
+		comp->dif->fdc->flop[0]->motor = 1;
+		comp->dif->fdc->flop[1]->motor = 1;
+		comp->dif->fdc->flop[2]->motor = 1;
+		comp->dif->fdc->flop[3]->motor = 1;
+	}
 }
 
 int pc98xx_be_rd(Computer* comp, int adr) {
@@ -1298,5 +1321,10 @@ void pc98xx_keyr(Computer* comp, keyEntry* kent) {
 
 static vLayout pc98xxLay = {{720,412},{0,0},{80,12},{640,400},{0,0},1};		// check
 
-HardWare p98_hw_core = {HW_PC9801,HWG_PC98XX,"PC-9801","NEC PC9801 (in progress)",16,MEM_1M,1.0,&pc98xxLay,20,NULL,
+xPortDsc pc98_ports[] = {
+	{0xbe, REG_BYTE, offsetof(Computer, regBE)},
+	{-1, 0, 0}
+};
+
+HardWare p98_hw_core = {HW_PC9801,HWG_PC98XX,"PC-9801","NEC PC9801 (in progress)",16,MEM_1M,1.0,&pc98xxLay,20,pc98_ports,
 			pc98xx_init,pc98xx_mem_map,pc98xx_iowr,pc98xx_iord,pc98xx_mrd,pc98xx_mwr,pc98xx_irq,pc98xx_ack,pc98xx_reset,pc98xx_sync,pc98xx_keyp,pc98xx_keyr,pc98xx_vol};

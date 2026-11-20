@@ -304,76 +304,55 @@ void brkInstallAll() {
 #endif
 }
 
-// current string format: RAM:05:0000-003F:FRW0:DBG
-// TODO: convert bank:offset -> fulladdr
-// current address space limited to 4MB
+QString getRangeStr(int bgn, int end) {
+	QString s = gethexint(bgn);
+	if (end > bgn) {
+		s.append("-");
+		s.append(gethexint(end));
+	}
+	return s;
+}
+
+// current string format: TYPE:p1:p2:flags:action
 QString brk_to_str(xBrkPoint brk) {
-	QString nm,ar1,ar2,flag,act;
+	QString nm,flag,act;
 	QString str;
 	switch(brk.type) {
-		case BRK_IOPORT:
-			nm = "IO";
-			ar1 = gethexint(brk.adr);		// IO:adr:mask:flags:action
-			ar2 = gethexint(brk.mask);
+		case BRK_IOPORT:		// IO:adr:mask:flags:action
+			nm = QString("IO:%1:%2").arg(gethexint(brk.adr)).arg(gethexint(brk.mask));
 			break;
-		case BRK_CPUADR:
-			nm = "CPU";
-			ar1 = gethexint(brk.adr);		// CPU:adr::flags:action
-			ar2.clear();
-			if (brk.eadr > brk.adr) {
-				ar1.append("-");
-				ar1.append(gethexint(brk.eadr));
-			}
+		case BRK_CPUADR:		// CPU:rng::flags:action
+			nm = QString("CPU:%1:").arg(getRangeStr(brk.adr, brk.eadr));
 			break;
-		case BRK_MEMRAM:
-			nm = "RAM";				// RAM::adr:flags:action
-			ar1.clear(); // = gethexbyte((brk.adr >> 14) & 0xff);	// 16K page
-			ar2 = gethexint(brk.adr);		// adr in page
-			if (brk.eadr > brk.adr) {
-				ar2.append("-");
-				ar2.append(gethexword(brk.eadr & 0x3fff));
-			}
+		case BRK_MEMRAM:		// RAM::rng:flags:action
+			nm = QString("RAM::%1").arg(getRangeStr(brk.adr, brk.eadr));
 			break;
-		case BRK_MEMROM:
-			nm = "ROM";				// ROM::adr:flags:action
-			ar1.clear(); // = gethexbyte((brk.adr >> 14) & 0xff);
-			ar2 = gethexint(brk.adr);
-			if (brk.eadr > brk.adr) {
-				ar2.append("-");
-				ar2.append(gethexint(brk.eadr));
-			}
+		case BRK_MEMROM:		// ROM::rng:flags:action
+			nm = QString("ROM::%1").arg(getRangeStr(brk.adr, brk.eadr));
 			break;
-		case BRK_MEMSLT:
-			nm = "SLT";				// SLT::adr:flags:action
-			ar1.clear(); // = gethexbyte((brk.adr >> 14) & 0xff);
-			ar2 = gethexint(brk.adr);
-			if (brk.eadr > brk.adr) {
-				ar2.append("-");
-				ar2.append(gethexint(brk.eadr));
-			}
+		case BRK_MEMSLT:		// SLT::rng:flags:action
+			nm = QString("SLT::%1").arg(getRangeStr(brk.adr, brk.eadr));
 			break;
-		case BRK_IRQ:					// IO:::flags:action
-			nm = "IRQ";
-			ar1.clear();
-			ar2.clear();
+		case BRK_IRQ:			// IO:::flags:action
+			nm = "IRQ::";
 			break;
 		default:
 			nm.clear();
 			break;
 	}
-	switch(brk.action) {
-		case BRK_ACT_DBG: act = "DBG"; break;
-		case BRK_ACT_SCR: act = "SCR"; break;
-		case BRK_ACT_COUNT: act = "CNT"; break;
-		default: act.clear(); break;
-	}
 	if (!nm.isEmpty()) {
+		switch(brk.action) {
+			case BRK_ACT_DBG: act = "DBG"; break;
+			case BRK_ACT_SCR: act = "SCR"; break;
+			case BRK_ACT_COUNT: act = "CNT"; break;
+			default: act.clear(); break;
+		}
 		flag.clear();
 		if (brk.fetch) flag.append("F");
 		if (brk.read) flag.append("R");
 		if (brk.write) flag.append("W");
 		if (brk.off) flag.append("0");
-		str = QString("%0:%1:%2:%3:%4").arg(nm).arg(ar1).arg(ar2).arg(flag).arg(act);
+		str = QString("%1:%2:%3").arg(nm).arg(flag).arg(act);
 	}
 	return str;
 }
@@ -413,45 +392,40 @@ bool str_to_brk(QString str, xBrkPoint* bptr) {
 	xBrkPoint brk;
 	while(list.size() < 5)
 		list.append(QString());
-	brk.fetch = list.at(3).contains("F") ? 1 : 0;
-	brk.read = list.at(3).contains("R") ? 1 : 0;
-	brk.write = list.at(3).contains("W") ? 1 : 0;
-	brk.off = list.at(3).contains("0") ? 1 : 0;
-	if (list.at(0) == "IO") {
+	QString typ = list.takeFirst();
+	QString act = list.takeLast();
+	QString flg = list.takeLast();
+	// flags
+	brk.fetch = flg.contains("F") ? 1 : 0;
+	brk.read = flg.contains("R") ? 1 : 0;
+	brk.write = flg.contains("W") ? 1 : 0;
+	brk.off = flg.contains("0") ? 1 : 0;
+	// address
+	if (typ == "IO") {
 		brk.type = BRK_IOPORT;
-		brk.adr = list.at(1).toInt(&b0, 16);
-		brk.mask = list.at(2).toInt(&b1, 16);
-	} else if (list.at(0) == "CPU") {
+		brk.adr = list.at(0).toInt(&b0, 16);
+		brk.mask = list.at(1).toInt(&b1, 16);
+	} else if (typ == "CPU") {
 		brk.type = BRK_CPUADR;
-		b0 = parseRange(list.at(1), &brk);
-//		brk.adr &= 0xffff;
-//		brk.eadr &= 0xffff;
-	} else if (list.at(0) == "ROM") {
+		b0 = parseRange(list.at(0), &brk);
+	} else if (typ == "ROM") {
 		brk.type = BRK_MEMROM;
-		b0 = parseRange(list.at(2), &brk);
-		//off = (list.at(1).toInt(&b0, 16) & 0xff) << 14;
-		//brk.adr = (brk.adr & 0x3fff) | off;
-		//brk.eadr = (brk.eadr & 0x3fff) | off;
-	} else if (list.at(0) == "RAM") {
+		b0 = parseRange(list.at(1), &brk);
+	} else if (typ == "RAM") {
 		brk.type = BRK_MEMRAM;
-		b0 = parseRange(list.at(2), &brk);
-		//off = (list.at(1).toInt(&b0, 16) & 0xff) << 14;
-		//brk.adr = (brk.adr & 0x3fff) | off;
-		//brk.eadr = (brk.eadr & 0x3fff) | off;
-	} else if (list.at(0) == "SLT") {
+		b0 = parseRange(list.at(1), &brk);
+	} else if (typ == "SLT") {
 		brk.type = BRK_MEMSLT;
-		b0 = parseRange(list.at(2), &brk);
-		//off = (list.at(1).toInt(&b0, 16) & 0xff) << 14;
-		//brk.adr = (brk.adr & 0x3fff) | off;
-		//brk.eadr = (brk.eadr & 0x3fff) | off;
-	} else if (list.at(0) == "IRQ") {
+		b0 = parseRange(list.at(1), &brk);
+	} else if (typ == "IRQ") {
 		brk.type = BRK_IRQ;
 	} else {
 		b0 = false;
 	}
-	if (list.at(4) == "SCR") {
+	// action
+	if (act == "SCR") {
 		brk.action = BRK_ACT_SCR;
-	} else if (list.at(4) == "CNT") {
+	} else if (act == "CNT") {
 		brk.action = BRK_ACT_COUNT;
 	} else {
 		brk.action = BRK_ACT_DBG;

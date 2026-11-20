@@ -123,7 +123,7 @@ int zx_ack(Computer* comp) {
 void zx_init(Computer* comp) {
 	comp->nsPerTick &= ~1;		// make even
 	dif_align_flps(comp->dif, comp->dif->fdc, 0, 1, 2, 3);
-	vid_upd_timings(comp->vid, comp->nsPerTick >> 1);
+	vid_upd_timings(comp->vid, (1e3/comp->cpuFrq) / 2);	// not comp->nsPerTick, must be base cpu freq w/o turbo
 	fdc_set_hd(comp->dif->fdc, 0);
 	chip_set_xdev(comp->ts->chipA, NULL, NULL, NULL);
 	kbd_set_type(comp->keyb, KBD_SPECTRUM);

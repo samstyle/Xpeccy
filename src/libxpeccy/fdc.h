@@ -1,6 +1,8 @@
 #pragma once
 
 #include <stdlib.h>
+#include <stdbool.h>
+
 #include "floppy.h"
 
 #define FDC_FAST	1
@@ -97,7 +99,6 @@ struct FDC {
 
 	unsigned dma:1;		// not implemented yet
 	unsigned intr:1;	// uPD765 interrupt pending. reset @ com08
-//	unsigned inten:1;	// uPD765 interrupt enabled
 	int hlt;		// head load time (all ns)
 	int hut;		// head unload time
 	int srt;		// step rate time
@@ -107,7 +108,9 @@ struct FDC {
 	unsigned char resBuf[8]; // uPD765 response
 	int resCnt;
 	int resPos;
-	unsigned char sr0,sr1,sr2,sr3;	// status registers
+	unsigned char sr0,sr1,sr2,sr3;		// status registers
+	unsigned char srz[4];			// sr0 for each drive
+	unsigned char pcn[4];			// trk for each drive
 
 	Sector slst[64];
 	int scnt;

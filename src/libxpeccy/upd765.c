@@ -148,16 +148,17 @@ typedef struct {
 
 // 00000100 [xxxxx.HD.DRV:2] R [ST3]
 // drive status
+// this command doesn't generate interrupt at result phase
 
 void udrvst00(FDC* fdc) {
 	uSetDrive(fdc);
 	fdc->sr3 = (fdc->flp->protect ? 0x40 : 0x00) |
-		((fdc->flp->insert && fdc->flp->door) ? 0x20 : 0x00) |
+		(fdc->flp->rdy ? 0x20 : 0x00) |
 		((fdc->flp->trk == 0) ? 0x10 : 0x00) |
 		(fdc->flp->doubleSide ? 0x08 : 0x00) |
 		(fdc->comBuf[0] & 7);
 	fdc->resBuf[0] = fdc->sr3;
-	uResp(fdc, 1, 1);
+	uResp(fdc, 1, 0);
 	fdc->pos++;
 }
 
@@ -165,7 +166,6 @@ static fdcCall uDrvStat[] = {&uwargs, &udrvst00, &uTerm};
 
 // 00000111 [xxxxx0.DRV:2]
 // recalibrate
-// FIXME: too fast when flp is already at track 0
 
 void ucalib00(FDC* fdc) {
 	int drv = fdc->comBuf[0] & 3;
@@ -181,23 +181,26 @@ void ucalib01(FDC* fdc) {
 	if (fdc->flp->trk == 0) {
 		fdc->sr0 &= 0x0f;
 		fdc->sr0 |= 0x20;	// SR0:0010xxxx
-		fdc->state &= 0xf0;
+		//fdc->state &= 0xf0;			// status bits 0-3 remains until com08
 		fdc->wait = fdc->bytedelay * 3;		// wait until ending interrupt
 		fdc->pos++;
 	} else if (fdc->cnt > 0) {
 		flpStep(fdc->flp, FLP_BACK);
 		fdc->wait += turbo ? TRBSRT : fdc->srt;
 		fdc->cnt--;
-	} else {
+	} else {			// trk0 not found after 77 step pulses
 		fdc->sr0 &= 0x0f;
 		fdc->sr0 |= 0x70;	// SR0:0111xxxxx
-		fdc->state &= 0xf0;
+		//fdc->state &= 0xf0;
 		fdc->wait = fdc->bytedelay * 3;
 		fdc->pos++;
 	}
 }
 
+// calling by recalibrate/seek commands
 void ucalib02(FDC* fdc) {
+	fdc->srz[fdc->flp->id & 3] = fdc->sr0;
+	fdc->pcn[fdc->flp->id & 3] = fdc->flp->trk;
 	uInt(fdc);
 	fdc->seekend = 1;
 	fdc->pos++;
@@ -233,7 +236,7 @@ void useek01(FDC* fdc) {
 }
 
 void useek02(FDC* fdc) {
-	fdc->state &= 0xf0;		// seek mode off
+	// fdc->state &= 0xf0;		// seek mode off (NO, bits remains until com08)
 	fdc->sr0 &= 0x1f;		// b7,6=00:success
 	fdc->sr0 |= 0x20;		// seek end
 	if (fdc->trk != fdc->flp->trk) {
@@ -830,10 +833,36 @@ static fdcCall uInvalid[] = {&uwargs,&uinv00,&uTerm};
 
 // 00001000 R [ST0],[PCN]
 // sense interrupt status
+// if b0..3 of status register is set, send srz[drv],pcn[drv]
 
-// TODO: pc98 upd765 wants status.bit4 = 1 after sending com 08
+void upd_end_seek(FDC* fdc, int drv) {
+	drv &= 3;
+	fdc->state &= ~(1 << drv);			// reset bit
+	fdc->resBuf[0] = fdc->srz[drv];			// sr0
+	fdc->resBuf[1] = fdc->pcn[drv];
+	uResp(fdc, 2, 0);
+	fdc->pos++;
+}
+
 void usint00(FDC* fdc) {
 	fdc->intr = 0;
+#if 1
+	if (fdc->state & 1) {upd_end_seek(fdc, 0);
+	} else if (fdc->state & 2) {upd_end_seek(fdc, 1);
+	} else if (fdc->state & 4) {upd_end_seek(fdc, 2);
+	} else if (fdc->state & 8) {upd_end_seek(fdc, 3);
+	} else if (fdc->upd) {				// no drives after seek, invalid
+		fdc->plan = uInvalid;
+		fdc->pos = 0;
+	} else {				// it seems, i8272 doesn't count this command as invalid if no seek states
+//		fdc->state &= 0xf0;
+		fdc->resBuf[0] = fdc->sr0;
+		fdc->resBuf[1] = fdc->trk;
+		uResp(fdc, 2, 0);		// no int on response/reset interrupt
+//		fdc->seekend = 0;
+		fdc->pos++;
+	}
+#else
 	if (!fdc->seekend && fdc->upd) {
 		fdc->plan = uInvalid;
 		fdc->pos = 0;
@@ -845,6 +874,7 @@ void usint00(FDC* fdc) {
 		fdc->seekend = 0;
 		fdc->pos++;
 	}
+#endif
 }
 
 static fdcCall uSenseInt[] = {&uwargs,&usint00,&uTerm};
@@ -952,9 +982,6 @@ void uTCount(FDC* fdc) {
 }
 
 void uReset(FDC* fdc) {
-//	fdc->idle = 1;
-//	fdc->drq = 1;
-//	fdc->dir = 0;	// cpu->fdc
 	uidle(fdc);
 	fdc->mr = 0;
 	fdc->plan = NULL;

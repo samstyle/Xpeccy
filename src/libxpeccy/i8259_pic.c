@@ -38,21 +38,23 @@ int pic_check_irr(PIC* pic) {
 	for (int n = 0; work && (n < 8); n++) {
 		lin = (pic->pri + n) & 7;
 		msk = 1 << lin;
-		if (pic->irr & msk) {			// input signal present
-			pic->num = lin;
-			pic->isr |= msk;
-			pic->irr &= ~msk;
-			if (pic->master && (pic->icw3 & msk)) {		// slave pic on this line
-				pic->vec = -1;
-			} else {
-				pic->vec = (pic->icw2 & 0xf8) | lin;
+			if (pic->irr & msk) {			// input signal present
+				if (!(pic->imr & msk)) {	// not masked
+					pic->num = lin;
+					pic->isr |= msk;
+					// pic->irr &= ~msk;		// NOTE: irr must be active until eoi
+					if (pic->master && (pic->icw3 & msk)) {		// slave pic on this line
+						pic->vec = -1;
+					} else {
+						pic->vec = (pic->icw2 & 0xf8) | lin;
+					}
+					pic->xirq(pic->master ? IRQ_MASTER_PIC : IRQ_SLAVE_PIC, pic->xptr);
+					res = 1;
+					work = 0;
+				}
+			} else if (pic->isr & msk) {		// meet already served line, don't check remained lines with lower priority
+				work = 0;
 			}
-			pic->xirq(pic->master ? IRQ_MASTER_PIC : IRQ_SLAVE_PIC, pic->xptr);
-			res = 1;
-			work = 0;
-		} else if (pic->isr & msk) {		// meet already served line, don't check remained lines with lower priority
-			work = 0;
-		}
 	}
 	return res;
 }
@@ -86,7 +88,7 @@ void pic_eoi(PIC* pic, int num) {
 		if (!pic->smm || !(pic->imr & (1 << num))) {	// not in special mask mode or not masked
 			pic->isr &= ~(1 << num);
 		}
-		//pic->irr &= ~(1 << num);
+		pic->irr &= ~(1 << num);
 		pic_check_irr(pic);
 	}
 }
@@ -107,6 +109,8 @@ void pic_wr(PIC* pic, int adr, int data) {
 		switch(pic->mode) {
 			case PIC_OCWX:
 				pic->imr = data & 0xff;
+				// TODO: if active irr unmasked, it will acknowledged
+				pic_check_irr(pic);
 				break;
 			case PIC_ICW2:
 				pic->icw2 = data & 0xff;
@@ -133,14 +137,8 @@ void pic_wr(PIC* pic, int adr, int data) {
 		} else if (data & 0x08) {	// ocw3 (example: 0b = 00001011)
 			pic->ocw3 = data & 0xff;
 			if (data & 0x40) {
-				pic->smm = (data & 0x20) ? 1 : 0;
+				pic->smm = !!(data & 0x20);
 			}
-#if 0
-			if (data & 2) {				// read isr/irr on next rd pulse
-				pic->srd = 1;
-				pic->sdt = (data & 1) ? pic->isr : pic->irr;
-			}
-#endif
 		} else {			// ocw2 (example: 20)
 			pic->ocw2 = data & 0xff;
 			switch (data & 0xe0) {
@@ -163,16 +161,15 @@ void pic_wr(PIC* pic, int adr, int data) {
 
 int pic_rd(PIC* pic, int adr) {
 	int res = -1;
-	if (adr & 1) {	// rd data
+	if (adr & 1) {	// rd data (imr)
+		res = pic->imr;
+	} else {	// rd command
 		if (pic->mode == PIC_OCWX) {
-			if (pic->srd) {
-				pic->srd = 0;
-				res = pic->sdt;
-			} else {
-				res = pic->imr;
+			if (pic->ocw3 & 2) {
+				res = (pic->ocw3 & 1) ? pic->isr : pic->irr;
+				pic->ocw2 ^= 2;
 			}
 		}
-	} else {	// rd command
 	}
 	return res;
 }

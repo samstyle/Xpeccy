@@ -535,8 +535,10 @@ int prf_load_conf(xProfile* prf, std::string cfname, int flag) {
 		}
 		for (i = 0; i < 4; i++) {
 			flp = comp->dif->flp[i];
-			if (flp->path)
+			if (flp->path) {
 				load_file(comp, flp->path, FG_DISK, flp->id);
+				flp->door = 1;
+			}
 		}
 	}
 	prfSetRomset(prf, prf->rsName);

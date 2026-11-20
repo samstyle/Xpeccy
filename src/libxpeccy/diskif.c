@@ -274,7 +274,9 @@ int p98in(DiskIF* dif, int port, int* rptr, int dos) {
 	switch(port & 3) {
 		case 0: res = uRead(fdc, 0); break;		// status
 		case 1: res = uRead(fdc, 1); break;		// data
-		case 2: res = 0x40; break;			// b6=1, b3=fdd2/3type(0:1mb,1:640kb),b2=fdd0/1type
+		case 2: res = 0x4c;				// b6=1, b4=rdy?, b3=fdd2/3type(0:1mb,1:640kb),b2=fdd0/1type
+								// fdd type: 0 - 1mb only, 1 - 640kb/1mb switchable
+			break;
 	}
 	*rptr = res;
 	return 1;
@@ -284,7 +286,17 @@ int p98out(DiskIF* dif, int port, int val, int dos) {
 	FDC* fdc = (port & 4) ? dif->fdc2 : dif->fdc;
 	switch(port & 3) {
 		case 1: uWrite(fdc, 1, val); break;			// com/param/data
-		case 2:	if (!(val & 0x80)) uReset(fdc);			// control register: b7:rst, b6:rdy, b4:1
+		case 2:	if (val & 0x80) uReset(fdc);			// control register: b7:rst
+			// b4: dmaen (over specify command?)
+			// b3:motor on/off (check BEh.bit2 != 0 for internal fdc)
+			if ((dos & 4) || (port & 4)) {
+				dif->fdc->flop[0]->motor = !!(val & 0x08);
+				dif->fdc->flop[1]->motor = !!(val & 0x08);
+				dif->fdc->flop[2]->motor = !!(val & 0x08);
+				dif->fdc->flop[3]->motor = !!(val & 0x08);
+			}
+			// b2: tmsk (0:off)
+			// b0: ttrg (0->1 causes interrupt irq10 after 100ms, if tmsk=1)
 			break;
 	}
 	return 1;
@@ -323,7 +335,7 @@ static DiskHW dhwTab[] = {
 	{DIF_BDI,bdiReset,bdiIn,bdiOut,dhwSync,NULL,NULL},
 	{DIF_P3DOS,pdosReset,pdosIn,pdosOut,pdosSync,NULL,NULL},		// upd765 (+3dos)
 	{DIF_PC,pdosReset,dpcIn,dpcOut,pdosSync,dpc_irq,dpc_term},		// i8272 = upd765
-	{DIF_PC98,pdosReset,p98in,p98out,p98sync,NULL,dpc_term},		// upd765 (pc98)
+	{DIF_PC98,pdosReset,p98in,p98out,p98sync,dpc_irq,dpc_term},		// upd765 (pc98)
 	{DIF_SMK512,bkdReset,bkdIn,bkdOut,dhwSync,NULL,NULL},
 	{DIF_END,NULL,NULL,NULL,NULL,NULL,NULL}
 };
@@ -340,7 +352,7 @@ void difSetHW(DiskIF* dif, int type) {
 	if (!dif->hw)
 		dif->hw = findDHW(DIF_NONE);
 	dif->type = dif->hw->id;
-	dif->fdc->upd = (dif->hw->id == DIF_P3DOS) ? 1 : 0;	// difference between upd765 & i8272
+	dif->fdc->upd = (dif->hw->id == DIF_PC) ? 0 : 1;	// difference between upd765 & i8272
 }
 
 FDC* fdc_create(cbirq cb, void* p) {

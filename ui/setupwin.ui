@@ -50,13 +50,13 @@
         </size>
        </property>
        <property name="tabShape">
-        <enum>QTabWidget::Rounded</enum>
+        <enum>QTabWidget::TabShape::Rounded</enum>
        </property>
        <property name="currentIndex">
         <number>0</number>
        </property>
        <property name="elideMode">
-        <enum>Qt::ElideNone</enum>
+        <enum>Qt::TextElideMode::ElideNone</enum>
        </property>
        <property name="usesScrollButtons">
         <bool>true</bool>
@@ -115,7 +115,7 @@
               <item row="4" column="1">
                <spacer name="verticalSpacer_21">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                 <property name="sizeHint" stdset="0">
                  <size>
@@ -152,7 +152,7 @@
                 <item>
                  <spacer name="horizontalSpacer_2">
                   <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
+                   <enum>Qt::Orientation::Horizontal</enum>
                   </property>
                   <property name="sizeHint" stdset="0">
                    <size>
@@ -253,7 +253,7 @@
               <item>
                <spacer name="verticalSpacer_18">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                 <property name="sizeHint" stdset="0">
                  <size>
@@ -276,19 +276,19 @@
               <bool>true</bool>
              </property>
              <property name="editTriggers">
-              <set>QAbstractItemView::NoEditTriggers</set>
+              <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
              </property>
              <property name="alternatingRowColors">
               <bool>true</bool>
              </property>
              <property name="selectionMode">
-              <enum>QAbstractItemView::SingleSelection</enum>
+              <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
              </property>
              <property name="selectionBehavior">
-              <enum>QAbstractItemView::SelectRows</enum>
+              <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
              </property>
              <property name="gridStyle">
-              <enum>Qt::DotLine</enum>
+              <enum>Qt::PenStyle::DotLine</enum>
              </property>
              <attribute name="horizontalHeaderMinimumSectionSize">
               <number>32</number>
@@ -348,7 +348,7 @@
              <item>
               <spacer name="verticalSpacer_13">
                <property name="orientation">
-                <enum>Qt::Vertical</enum>
+                <enum>Qt::Orientation::Vertical</enum>
                </property>
                <property name="sizeHint" stdset="0">
                 <size>
@@ -376,7 +376,7 @@
          <item>
           <spacer name="verticalSpacer_19">
            <property name="orientation">
-            <enum>Qt::Vertical</enum>
+            <enum>Qt::Orientation::Vertical</enum>
            </property>
            <property name="sizeHint" stdset="0">
             <size>
@@ -479,10 +479,10 @@
                  <number>10</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                 <property name="tickPosition">
-                 <enum>QSlider::TicksBelow</enum>
+                 <enum>QSlider::TickPosition::TicksBelow</enum>
                 </property>
                 <property name="tickInterval">
                  <number>10</number>
@@ -555,10 +555,10 @@
                  <number>50</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                 <property name="tickPosition">
-                 <enum>QSlider::TicksBelow</enum>
+                 <enum>QSlider::TickPosition::TicksBelow</enum>
                 </property>
                 <property name="tickInterval">
                  <number>5</number>
@@ -608,7 +608,7 @@
                  <string>Gamma</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
@@ -720,7 +720,7 @@
                   <item>
                    <spacer name="horizontalSpacer_5">
                     <property name="orientation">
-                     <enum>Qt::Horizontal</enum>
+                     <enum>Qt::Orientation::Horizontal</enum>
                     </property>
                     <property name="sizeHint" stdset="0">
                      <size>
@@ -737,7 +737,7 @@
               <item>
                <widget class="Line" name="line_2">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                </widget>
               </item>
@@ -775,7 +775,7 @@
            <item>
             <spacer name="verticalSpacer_11">
              <property name="orientation">
-              <enum>Qt::Vertical</enum>
+              <enum>Qt::Orientation::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
@@ -827,7 +827,7 @@
             <item>
              <widget class="Line" name="line">
               <property name="orientation">
-               <enum>Qt::Horizontal</enum>
+               <enum>Qt::Orientation::Horizontal</enum>
               </property>
              </widget>
             </item>
@@ -855,7 +855,7 @@
             <item>
              <widget class="Line" name="line_4">
               <property name="orientation">
-               <enum>Qt::Horizontal</enum>
+               <enum>Qt::Orientation::Horizontal</enum>
               </property>
              </widget>
             </item>
@@ -903,7 +903,7 @@
             <item>
              <spacer name="verticalSpacer_24">
               <property name="orientation">
-               <enum>Qt::Vertical</enum>
+               <enum>Qt::Orientation::Vertical</enum>
               </property>
               <property name="sizeHint" stdset="0">
                <size>
@@ -949,7 +949,7 @@
               <item row="1" column="1">
                <spacer name="verticalSpacer_22">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                 <property name="sizeHint" stdset="0">
                  <size>
@@ -975,7 +975,7 @@
               <item>
                <widget class="Line" name="line_3">
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -989,7 +989,7 @@
               <item>
                <spacer name="verticalSpacer_23">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                 <property name="sizeHint" stdset="0">
                  <size>
@@ -1018,7 +1018,7 @@
                  <string>Tape</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
@@ -1028,7 +1028,7 @@
                  <string>Sdrv</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
@@ -1068,7 +1068,7 @@
                  <string>Master</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
@@ -1078,7 +1078,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1108,7 +1108,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1118,7 +1118,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1128,7 +1128,7 @@
                  <string>AY</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
@@ -1138,7 +1138,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1148,7 +1148,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1168,7 +1168,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1178,7 +1178,7 @@
                  <number>100</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                </widget>
               </item>
@@ -1198,14 +1198,14 @@
                  <string>Beep</string>
                 </property>
                 <property name="alignment">
-                 <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
+                 <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
                 </property>
                </widget>
               </item>
               <item row="7" column="0">
                <spacer name="verticalSpacer_8">
                 <property name="orientation">
-                 <enum>Qt::Vertical</enum>
+                 <enum>Qt::Orientation::Vertical</enum>
                 </property>
                 <property name="sizeHint" stdset="0">
                  <size>
@@ -1278,7 +1278,7 @@
                          <bool>true</bool>
                         </property>
                         <property name="insertPolicy">
-                         <enum>QComboBox::NoInsert</enum>
+                         <enum>QComboBox::InsertPolicy::NoInsert</enum>
                         </property>
                         <item>
                          <property name="text">
@@ -1319,7 +1319,7 @@
                     <item row="3" column="1">
                      <spacer name="verticalSpacer_16">
                       <property name="orientation">
-                       <enum>Qt::Vertical</enum>
+                       <enum>Qt::Orientation::Vertical</enum>
                       </property>
                       <property name="sizeHint" stdset="0">
                        <size>
@@ -1344,7 +1344,7 @@
                          <bool>true</bool>
                         </property>
                         <property name="insertPolicy">
-                         <enum>QComboBox::NoInsert</enum>
+                         <enum>QComboBox::InsertPolicy::NoInsert</enum>
                         </property>
                         <item>
                          <property name="text">
@@ -1402,7 +1402,7 @@
                     <item row="3" column="1">
                      <spacer name="verticalSpacer_17">
                       <property name="orientation">
-                       <enum>Qt::Vertical</enum>
+                       <enum>Qt::Orientation::Vertical</enum>
                       </property>
                       <property name="sizeHint" stdset="0">
                        <size>
@@ -1441,7 +1441,7 @@
                          <bool>true</bool>
                         </property>
                         <property name="insertPolicy">
-                         <enum>QComboBox::NoInsert</enum>
+                         <enum>QComboBox::InsertPolicy::NoInsert</enum>
                         </property>
                         <item>
                          <property name="text">
@@ -1485,7 +1485,7 @@
                     <item row="4" column="1">
                      <spacer name="verticalSpacer_25">
                       <property name="orientation">
-                       <enum>Qt::Vertical</enum>
+                       <enum>Qt::Orientation::Vertical</enum>
                       </property>
                       <property name="sizeHint" stdset="0">
                        <size>
@@ -1537,7 +1537,7 @@
          <item>
           <spacer name="verticalSpacer_10">
            <property name="orientation">
-            <enum>Qt::Vertical</enum>
+            <enum>Qt::Orientation::Vertical</enum>
            </property>
            <property name="sizeHint" stdset="0">
             <size>
@@ -1658,10 +1658,10 @@
                  <number>1000</number>
                 </property>
                 <property name="orientation">
-                 <enum>Qt::Horizontal</enum>
+                 <enum>Qt::Orientation::Horizontal</enum>
                 </property>
                 <property name="tickPosition">
-                 <enum>QSlider::TicksBelow</enum>
+                 <enum>QSlider::TickPosition::TicksBelow</enum>
                 </property>
                 <property name="tickInterval">
                  <number>100</number>
@@ -1704,7 +1704,7 @@
            <item>
             <spacer name="verticalSpacer_9">
              <property name="orientation">
-              <enum>Qt::Vertical</enum>
+              <enum>Qt::Orientation::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
@@ -1795,10 +1795,10 @@
                  <item row="1" column="0">
                   <spacer name="verticalSpacer_27">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeType">
-                    <enum>QSizePolicy::Minimum</enum>
+                    <enum>QSizePolicy::Policy::Minimum</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -1833,10 +1833,10 @@
                   <item>
                    <spacer name="verticalSpacer_28">
                     <property name="orientation">
-                     <enum>Qt::Vertical</enum>
+                     <enum>Qt::Orientation::Vertical</enum>
                     </property>
                     <property name="sizeType">
-                     <enum>QSizePolicy::Minimum</enum>
+                     <enum>QSizePolicy::Policy::Minimum</enum>
                     </property>
                     <property name="sizeHint" stdset="0">
                      <size>
@@ -1860,22 +1860,22 @@
                 <item>
                  <widget class="xTapeCatTable" name="tapelist">
                   <property name="contextMenuPolicy">
-                   <enum>Qt::ActionsContextMenu</enum>
+                   <enum>Qt::ContextMenuPolicy::ActionsContextMenu</enum>
                   </property>
                   <property name="editTriggers">
-                   <set>QAbstractItemView::NoEditTriggers</set>
+                   <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
                   </property>
                   <property name="alternatingRowColors">
                    <bool>true</bool>
                   </property>
                   <property name="selectionMode">
-                   <enum>QAbstractItemView::SingleSelection</enum>
+                   <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
                   </property>
                   <property name="selectionBehavior">
-                   <enum>QAbstractItemView::SelectRows</enum>
+                   <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
                   </property>
                   <property name="gridStyle">
-                   <enum>Qt::DotLine</enum>
+                   <enum>Qt::PenStyle::DotLine</enum>
                   </property>
                   <attribute name="horizontalHeaderStretchLastSection">
                    <bool>true</bool>
@@ -1932,7 +1932,7 @@
                   <item>
                    <spacer name="verticalSpacer_4">
                     <property name="orientation">
-                     <enum>Qt::Vertical</enum>
+                     <enum>Qt::Orientation::Vertical</enum>
                     </property>
                     <property name="sizeHint" stdset="0">
                      <size>
@@ -1979,7 +1979,7 @@
                  <item row="2" column="1">
                   <spacer name="verticalSpacer_26">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -2028,7 +2028,7 @@
                   <item>
                    <spacer name="verticalSpacer_29">
                     <property name="orientation">
-                     <enum>Qt::Vertical</enum>
+                     <enum>Qt::Orientation::Vertical</enum>
                     </property>
                     <property name="sizeHint" stdset="0">
                      <size>
@@ -2403,22 +2403,22 @@
                <item>
                 <widget class="xDiskCatTable" name="disklist">
                  <property name="contextMenuPolicy">
-                  <enum>Qt::ActionsContextMenu</enum>
+                  <enum>Qt::ContextMenuPolicy::ActionsContextMenu</enum>
                  </property>
                  <property name="editTriggers">
-                  <set>QAbstractItemView::NoEditTriggers</set>
+                  <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
                  </property>
                  <property name="alternatingRowColors">
                   <bool>true</bool>
                  </property>
                  <property name="selectionMode">
-                  <enum>QAbstractItemView::ExtendedSelection</enum>
+                  <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
                  </property>
                  <property name="selectionBehavior">
-                  <enum>QAbstractItemView::SelectRows</enum>
+                  <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
                  </property>
                  <property name="gridStyle">
-                  <enum>Qt::DotLine</enum>
+                  <enum>Qt::PenStyle::DotLine</enum>
                  </property>
                  <attribute name="horizontalHeaderStretchLastSection">
                   <bool>true</bool>
@@ -2481,7 +2481,7 @@
                  <item>
                   <spacer name="verticalSpacer_3">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -2521,7 +2521,7 @@
                <item>
                 <spacer name="horizontalSpacer_3">
                  <property name="orientation">
-                  <enum>Qt::Horizontal</enum>
+                  <enum>Qt::Orientation::Horizontal</enum>
                  </property>
                  <property name="sizeHint" stdset="0">
                   <size>
@@ -2638,7 +2638,7 @@
                       <string>Capacity</string>
                      </property>
                      <property name="alignment">
-                      <set>Qt::AlignCenter</set>
+                      <set>Qt::AlignmentFlag::AlignCenter</set>
                      </property>
                     </widget>
                    </item>
@@ -2683,7 +2683,7 @@
                  <item>
                   <spacer name="verticalSpacer_7">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -2815,7 +2815,7 @@
                       <string>Capacity</string>
                      </property>
                      <property name="alignment">
-                      <set>Qt::AlignCenter</set>
+                      <set>Qt::AlignmentFlag::AlignCenter</set>
                      </property>
                     </widget>
                    </item>
@@ -2847,7 +2847,7 @@
                  <item>
                   <spacer name="verticalSpacer_6">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -2883,31 +2883,7 @@
                <layout class="QHBoxLayout" name="horizontalLayout_28">
                 <item>
                  <layout class="QGridLayout" name="gridLayout_4">
-                  <item row="0" column="1">
-                   <widget class="QLineEdit" name="sdPath">
-                    <property name="enabled">
-                     <bool>true</bool>
-                    </property>
-                    <property name="readOnly">
-                     <bool>true</bool>
-                    </property>
-                   </widget>
-                  </item>
-                  <item row="0" column="2">
-                   <widget class="QToolButton" name="tbSDCimg">
-                    <property name="enabled">
-                     <bool>true</bool>
-                    </property>
-                    <property name="text">
-                     <string>...</string>
-                    </property>
-                    <property name="icon">
-                     <iconset resource="../xpeccy.qrc">
-                      <normaloff>:/images/fileopen.png</normaloff>:/images/fileopen.png</iconset>
-                    </property>
-                   </widget>
-                  </item>
-                  <item row="0" column="3">
+                  <item row="0" column="4">
                    <widget class="QToolButton" name="tbsdcfree">
                     <property name="text">
                      <string>...</string>
@@ -2915,6 +2891,16 @@
                     <property name="icon">
                      <iconset resource="../xpeccy.qrc">
                       <normaloff>:/images/cancel.png</normaloff>:/images/cancel.png</iconset>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="0" column="1">
+                   <widget class="QLineEdit" name="sdPath">
+                    <property name="enabled">
+                     <bool>true</bool>
+                    </property>
+                    <property name="readOnly">
+                     <bool>true</bool>
                     </property>
                    </widget>
                   </item>
@@ -2928,10 +2914,38 @@
                     </property>
                    </widget>
                   </item>
-                  <item row="0" column="4">
+                  <item row="0" column="5">
                    <widget class="QCheckBox" name="sdlock">
                     <property name="text">
                      <string>Read only</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="0" column="3">
+                   <widget class="QToolButton" name="tbSDCimg">
+                    <property name="enabled">
+                     <bool>true</bool>
+                    </property>
+                    <property name="text">
+                     <string>...</string>
+                    </property>
+                    <property name="icon">
+                     <iconset resource="../xpeccy.qrc">
+                      <normaloff>:/images/fileopen.png</normaloff>:/images/fileopen.png</iconset>
+                    </property>
+                   </widget>
+                  </item>
+                  <item row="0" column="2">
+                   <widget class="QToolButton" name="tbsdexplorer">
+                    <property name="toolTip">
+                     <string>Explorer</string>
+                    </property>
+                    <property name="text">
+                     <string>...</string>
+                    </property>
+                    <property name="icon">
+                     <iconset resource="../xpeccy.qrc">
+                      <normaloff>:/images/sdcard.png</normaloff>:/images/sdcard.png</iconset>
                     </property>
                    </widget>
                   </item>
@@ -2998,7 +3012,7 @@
              <item>
               <spacer name="verticalSpacer">
                <property name="orientation">
-                <enum>Qt::Vertical</enum>
+                <enum>Qt::Orientation::Vertical</enum>
                </property>
                <property name="sizeHint" stdset="0">
                 <size>
@@ -3042,7 +3056,7 @@
                <item row="0" column="2">
                 <spacer name="horizontalSpacer_6">
                  <property name="orientation">
-                  <enum>Qt::Horizontal</enum>
+                  <enum>Qt::Orientation::Horizontal</enum>
                  </property>
                  <property name="sizeHint" stdset="0">
                   <size>
@@ -3101,22 +3115,22 @@
                   <item>
                    <widget class="QTableWidget" name="umlist">
                     <property name="editTriggers">
-                     <set>QAbstractItemView::NoEditTriggers</set>
+                     <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
                     </property>
                     <property name="alternatingRowColors">
                      <bool>true</bool>
                     </property>
                     <property name="selectionMode">
-                     <enum>QAbstractItemView::SingleSelection</enum>
+                     <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
                     </property>
                     <property name="selectionBehavior">
-                     <enum>QAbstractItemView::SelectRows</enum>
+                     <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
                     </property>
                     <property name="textElideMode">
-                     <enum>Qt::ElideMiddle</enum>
+                     <enum>Qt::TextElideMode::ElideMiddle</enum>
                     </property>
                     <property name="gridStyle">
-                     <enum>Qt::DotLine</enum>
+                     <enum>Qt::PenStyle::DotLine</enum>
                     </property>
                     <property name="rowCount">
                      <number>0</number>
@@ -3184,7 +3198,7 @@
                     <item>
                      <spacer name="verticalSpacer_5">
                       <property name="orientation">
-                       <enum>Qt::Vertical</enum>
+                       <enum>Qt::Orientation::Vertical</enum>
                       </property>
                       <property name="sizeHint" stdset="0">
                        <size>
@@ -3256,7 +3270,7 @@
                <item row="0" column="2">
                 <spacer name="horizontalSpacer_4">
                  <property name="orientation">
-                  <enum>Qt::Horizontal</enum>
+                  <enum>Qt::Orientation::Horizontal</enum>
                  </property>
                  <property name="sizeHint" stdset="0">
                   <size>
@@ -3299,7 +3313,7 @@
              <item>
               <spacer name="verticalSpacer_14">
                <property name="orientation">
-                <enum>Qt::Vertical</enum>
+                <enum>Qt::Orientation::Vertical</enum>
                </property>
                <property name="sizeHint" stdset="0">
                 <size>
@@ -3332,19 +3346,19 @@
                <item>
                 <widget class="QTableWidget" name="twProfileList">
                  <property name="editTriggers">
-                  <set>QAbstractItemView::NoEditTriggers</set>
+                  <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
                  </property>
                  <property name="alternatingRowColors">
                   <bool>true</bool>
                  </property>
                  <property name="selectionMode">
-                  <enum>QAbstractItemView::SingleSelection</enum>
+                  <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
                  </property>
                  <property name="selectionBehavior">
-                  <enum>QAbstractItemView::SelectRows</enum>
+                  <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
                  </property>
                  <property name="gridStyle">
-                  <enum>Qt::DotLine</enum>
+                  <enum>Qt::PenStyle::DotLine</enum>
                  </property>
                  <property name="rowCount">
                   <number>1</number>
@@ -3407,7 +3421,7 @@
                  <item>
                   <spacer name="verticalSpacer_15">
                    <property name="orientation">
-                    <enum>Qt::Vertical</enum>
+                    <enum>Qt::Orientation::Vertical</enum>
                    </property>
                    <property name="sizeHint" stdset="0">
                     <size>
@@ -3546,7 +3560,7 @@
                <item>
                 <spacer name="verticalSpacer_2">
                  <property name="orientation">
-                  <enum>Qt::Vertical</enum>
+                  <enum>Qt::Orientation::Vertical</enum>
                  </property>
                  <property name="sizeHint" stdset="0">
                   <size>
@@ -3583,7 +3597,7 @@
                   <item row="7" column="2">
                    <widget class="QToolButton" name="tbDbgSelFG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3600,7 +3614,7 @@
                   <item row="3" column="1">
                    <widget class="QToolButton" name="tbDbgChaBG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3610,7 +3624,7 @@
                   <item row="6" column="1">
                    <widget class="QToolButton" name="tbDbgPcBG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3620,7 +3634,7 @@
                   <item row="1" column="2">
                    <widget class="QToolButton" name="tbDbgHeadFG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3637,7 +3651,7 @@
                   <item row="1" column="1">
                    <widget class="QToolButton" name="tbDbgHeadBG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3654,7 +3668,7 @@
                   <item row="6" column="2">
                    <widget class="QToolButton" name="tbDbgPcFG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3664,7 +3678,7 @@
                   <item row="7" column="1">
                    <widget class="QToolButton" name="tbDbgSelBG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3681,7 +3695,7 @@
                   <item row="8" column="2">
                    <widget class="QToolButton" name="tbDbgBrkFG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3698,7 +3712,7 @@
                   <item row="3" column="2">
                    <widget class="QToolButton" name="tbDbgChaFG">
                     <property name="contextMenuPolicy">
-                     <enum>Qt::CustomContextMenu</enum>
+                     <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
                     </property>
                     <property name="text">
                      <string/>
@@ -3725,7 +3739,7 @@
                <item>
                 <spacer name="verticalSpacer_12">
                  <property name="orientation">
-                  <enum>Qt::Vertical</enum>
+                  <enum>Qt::Orientation::Vertical</enum>
                  </property>
                  <property name="sizeHint" stdset="0">
                   <size>
@@ -3751,13 +3765,13 @@
              <item>
               <widget class="xHotkeyTable" name="tvHotkeys">
                <property name="selectionMode">
-                <enum>QAbstractItemView::SingleSelection</enum>
+                <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
                </property>
                <property name="selectionBehavior">
-                <enum>QAbstractItemView::SelectRows</enum>
+                <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
                </property>
                <property name="gridStyle">
-                <enum>Qt::DotLine</enum>
+                <enum>Qt::PenStyle::DotLine</enum>
                </property>
                <attribute name="horizontalHeaderVisible">
                 <bool>false</bool>
@@ -3787,12 +3801,12 @@
      <item>
       <layout class="QHBoxLayout" name="horizontalLayout">
        <property name="sizeConstraint">
-        <enum>QLayout::SetDefaultConstraint</enum>
+        <enum>QLayout::SizeConstraint::SetDefaultConstraint</enum>
        </property>
        <item>
         <spacer name="horizontalSpacer">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>

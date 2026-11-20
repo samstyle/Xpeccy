@@ -8,19 +8,22 @@ static int interleave = 3;
 
 Floppy* flpCreate(int id, cbflpirq cb, void* p) {
 	Floppy* flp = (Floppy*)malloc(sizeof(Floppy));
-	memset(flp,0x00,sizeof(Floppy));
-	flp->id = id;
-	flp->trk80 = 1;
-	flp->doubleSide = 1;
-	flp->trk = 0;
-	flp->pos = 0;
-	flp->path = NULL;
-	flp->insert = 0;
-	flp->door = 0;
-	flp->dwait = 0;
-	flp->xirq = cb;
-	flp->xptr = p;
-	flp_set_hd(flp, 0);
+	if (flp != NULL) {
+		memset(flp,0x00,sizeof(Floppy));
+		flp->id = id;
+		flp->trk80 = 1;
+		flp->doubleSide = 1;
+		flp->trk = 0;
+		flp->pos = 0;
+		flp->path = NULL;
+		flp->insert = 0;
+		flp->door = 0;
+		flp->dwait = 0;
+		flp->xirq = cb;
+		flp->xptr = p;
+		flp->rdy = 0;
+		flp_set_hd(flp, 0);
+	}
 	return flp;
 }
 
@@ -38,6 +41,8 @@ void flp_set_path(Floppy* flp, const char* path) {
 	}
 }
 
+// TODO: 2HD - 360rpm, 500kbit/s
+//	2DD - 300rpm, 250kbit/s
 void flp_set_hd(Floppy* flp, int hd) {
 	if (flp) flp->trklen = hd ? TRKLEN_HD : TRKLEN_DD;
 }
@@ -77,15 +82,20 @@ int flp_check_marker(Floppy* flp, int hd) {
 
 // TODO: move disk spinning here (if motor is on)
 void flp_sync(Floppy* flp, int ns) {
+	int oldrdy = flp->rdy;
 	if (flp->dwait > 0) {
 		flp->dwait -= ns;
 		if (flp->dwait < 0) {
 			flp->dwait = 0;
 			if (flp->door != flp->insert) {
-				flp->xirq(IRQ_FDD_RDY, flp->xptr);
+				// flp->xirq(IRQ_FDD_RDY, flp->xptr);
 				flp->door = flp->insert;
 			}
 		}
+	}
+	flp->rdy = flp->insert && flp->door && flp->motor;
+	if (oldrdy ^ flp->rdy) {
+		flp->xirq(IRQ_FDD_RDY, flp->xptr);
 	}
 }
 
