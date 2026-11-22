@@ -6,13 +6,11 @@ xFDDWidget::xFDDWidget(QString i, QString t, QWidget* p):xDockWidget(i,t,p) {
 	ui.setupUi(wid);
 	setObjectName("FDCWIDGET");
 	hwList << HWG_ZX << HWG_PC << HWG_BK << HWG_PC98XX;
-
-	connect(ui.cbFddNr, SIGNAL(currentIndexChanged(int)), this, SLOT(draw()));
 }
 
 void xFDDWidget::draw() {
 	Computer* comp = conf.prof.cur->zx;
-	FDC* fdc = (ui.cbFddNr->currentIndex() == 1) ? comp->dif->fdc2 : comp->dif->fdc;
+	FDC* fdc = comp->dif->fdc;
 	ui.fdcBusyL->setText(fdc->idle ? "0" : "1");
 	ui.fdcComL->setText(fdc->idle ? "--" : gethexbyte(fdc->com));
 	ui.fdcIrqL->setText(fdc->irq ? "1" : "0");
@@ -25,6 +23,7 @@ void xFDDWidget::draw() {
 	ui.fdcSr0L->setText(gethexbyte(fdc->sr0));
 	ui.fdcSr1L->setText(gethexbyte(fdc->sr1));
 	ui.fdcSr2L->setText(gethexbyte(fdc->sr2));
+	ui.fdcSr3L->setText(gethexbyte(fdc->sr3));
 	ui.flpCRC->setText(gethexword(fdc->crc));
 	ui.flpInt->setText(fdc->intr ? "1" : "0");
 	ui.flpDma->setText(fdc->dma ? "1" : "0");

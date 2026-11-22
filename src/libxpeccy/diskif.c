@@ -270,10 +270,9 @@ void dpc_term(DiskIF* dif) {
 // b2 = select 2nd fdc
 int p98in(DiskIF* dif, int port, int* rptr, int dos) {
 	int res = -1;
-	FDC* fdc = (port & 4) ? dif->fdc2 : dif->fdc;
 	switch(port & 3) {
-		case 0: res = uRead(fdc, 0); break;		// status
-		case 1: res = uRead(fdc, 1); break;		// data
+		case 0: res = uRead(dif->fdc, 0); break;		// status
+		case 1: res = uRead(dif->fdc, 1); break;		// data
 		case 2: res = 0x4c;				// b6=1, b4=rdy?, b3=fdd2/3type(0:1mb,1:640kb),b2=fdd0/1type
 								// fdd type: 0 - 1mb only, 1 - 640kb/1mb switchable
 			break;
@@ -283,13 +282,12 @@ int p98in(DiskIF* dif, int port, int* rptr, int dos) {
 }
 
 int p98out(DiskIF* dif, int port, int val, int dos) {
-	FDC* fdc = (port & 4) ? dif->fdc2 : dif->fdc;
 	switch(port & 3) {
-		case 1: uWrite(fdc, 1, val); break;			// com/param/data
-		case 2:	if (val & 0x80) uReset(fdc);			// control register: b7:rst
+		case 1: uWrite(dif->fdc, 1, val); break;			// com/param/data
+		case 2:	if (val & 0x80) uReset(dif->fdc);			// control register: b7:rst
 			// b4: dmaen (over specify command?)
 			// b3:motor on/off (check BEh.bit2 != 0 for internal fdc)
-			if ((dos & 4) || (port & 4)) {
+			if (dos & 4) {
 				dif->fdc->flop[0]->motor = !!(val & 0x08);
 				dif->fdc->flop[1]->motor = !!(val & 0x08);
 				dif->fdc->flop[2]->motor = !!(val & 0x08);
@@ -304,7 +302,6 @@ int p98out(DiskIF* dif, int port, int val, int dos) {
 
 void p98sync(DiskIF* dif, int ns) {
 	fdcSync(dif->fdc, ns);
-	fdcSync(dif->fdc2, ns);
 }
 
 // bk
@@ -397,15 +394,11 @@ DiskIF* difCreate(int type, cbirq cb, void* p) {
 	DiskIF* dif = (DiskIF*)malloc(sizeof(DiskIF));
 	dif->fdc = fdc_create(cb, p);
 	fdc_set_irqn(dif->fdc, IRQ_FDC, IRQ_FDC_RD, IRQ_FDC_WR);
-	dif->fdc2 = fdc_create(cb, p);
-	fdc_set_irqn(dif->fdc2, IRQ_FDC2, IRQ_FDC2_RD, IRQ_FDC2_WR);
 	for (int i = 0; i < 4; i++) {
 		dif->flp[i] = flpCreate(i, dhw_irq, dif);
 		dif->fdc->flop[i] = dif->flp[i];
-		dif->fdc2->flop[i] = dif->flp[i];
 	}
 	dif->fdc->flp = dif->fdc->flop[0];
-	dif->fdc2->flp = dif->fdc->flop[0];
 	difSetHW(dif, type);
 	return dif;
 }
@@ -416,7 +409,6 @@ void difDestroy(DiskIF* dif) {
 	flpDestroy(dif->flp[2]);
 	flpDestroy(dif->flp[3]);
 	fdc_destroy(dif->fdc);
-	fdc_destroy(dif->fdc2);
 	free(dif);
 }
 

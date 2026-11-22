@@ -137,7 +137,6 @@ struct DiskIF {
 	Floppy* flp[4];
 	DiskHW* hw;
 	FDC* fdc;
-	FDC* fdc2;
 };
 
 extern int fdcFlag;

@@ -217,7 +217,7 @@ void pc98xx_mem_map(Computer* comp) {
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
 	comp->DIPSW2 = 0x23;	// b2:40cpl
-	comp->DIPSW3 = 0x20;	// b0:fixed fdc type
+	comp->DIPSW3 = 0x22;	// b0:fdc mode controlled by BE; b1:fixed fdc mode (if b0=0)
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
 	comp->portC = 0xff;
@@ -225,6 +225,7 @@ void pc98xx_reset(Computer* comp) {
 	comp->flgA20 = 1;	// unmask A20
 	comp->flgRomIPL = 0;
 	comp->regKBDs = 0;
+	comp->regBE = 0;
 	pc98xx_mem_map(comp);
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
 	upd7220_reset(comp->vid, comp->vid->txt7220);
@@ -243,7 +244,8 @@ void pc98xx_reset(Computer* comp) {
 	pic_reset(comp->mpic);
 	pic_reset(comp->spic);
 	uart_reset(comp->uart);
-	if (comp->DIPSW3 & 1) {			// 1:fixed
+	difReset(comp->dif);
+	if (!(comp->DIPSW3 & 1)) {
 		fdc_set_hd(comp->dif->fdc, !!(comp->DIPSW3 & 2));	// 0:DD, 1:HD
 	}
 }
@@ -395,7 +397,7 @@ int pc98xx_dma_rd(Computer* comp, int adr) {
 	} else if (adr & 0x10) {
 		res = dma_rd(comp->dma1, dma_ctrl_regs[(adr >> 1) & 7], 0);
 	} else {
-		res = dma_rd(comp->dma1, (adr & 2) ? DMA_CH_CAR : DMA_CH_CWR, ch);
+		res = dma_rd(comp->dma1, (adr & 2) ? DMA_CH_CWR : DMA_CH_CAR, ch);
 	}
 	return res;
 }
@@ -411,8 +413,8 @@ void pc98xx_dma_wr(Computer* comp, int adr, int val) {
 		}
 	} else if (adr & 0x10) {	// b1,2,3 = command
 		dma_wr(comp->dma1, dma_ctrl_regs[(adr >> 1) & 7], 0, val);
-	} else {		// b1 = adr/cnt, b2,3 = channel
-		dma_wr(comp->dma1, (adr & 2) ? DMA_CH_BAR : DMA_CH_BWCR, ch, val);
+	} else {		// b1 = 0:adr/1:cnt, b2,3 = channel
+		dma_wr(comp->dma1, (adr & 2) ? DMA_CH_BWCR : DMA_CH_BAR, ch, val);
 	}
 }
 
@@ -768,10 +770,20 @@ void pc98xx_fnt_wr(Computer* comp, int adr, int val) {
 	}
 }
 
-// uPD765 - FDC x 2
+// uPD765 - FDC
 // 90,92,94,96: 1MB flop (2HD)
 // c8,ca,cc,ce: 640MB flop (2DD)
 
+// important note: there is only one internal fdc, it can be switched between 1mb (ports 90+) and 640kb (ports C8+) mode
+// if dipsw3-0 = off(1), mode controlled by portBE.bit0 (0:640kb,1:1mb)
+// if dipsw3-0 = on(0), mode is fixed by dipsw3-1 (off(1):1mb, on(0):640kb)
+// in 1mb mode, use slave.pic.3 and dma.ch2
+// in 640kb mode, use slave.pic.2 and dma.ch3
+
+// if sw1-3 = off(1), internal fdd is 1,2, external is 3,4
+// if sw1-3 = on(0), internal fdd is 3,4, external is 1,2
+
+// ext = 0 on 9x ports, 1 on Cx ports
 int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 	adr = (adr >> 1) & 3;
 	if (ext) adr |= 4;		// external (fdc2)
@@ -787,9 +799,11 @@ int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 	return adr;
 }
 
+// 90/92/94
 int pc98xx_fdc_rd(Computer* comp, int adr) {
 	int res = -1;
-	adr = pc98xx_fdc_adr(comp, adr, 0);
+	//adr = pc98xx_fdc_adr(comp, adr, 0);
+	adr = (adr >> 1) & 3;
 	difIn(comp->dif, adr, &res, 0);
 //	printf("FDC1: %X: rd %.4X = %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, res);
 	return res;
@@ -797,13 +811,16 @@ int pc98xx_fdc_rd(Computer* comp, int adr) {
 
 void pc98xx_fdc_wr(Computer* comp, int adr, int val) {
 //	printf("FDC1: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
-	adr = pc98xx_fdc_adr(comp, adr, 0);
+	//adr = pc98xx_fdc_adr(comp, adr, 0);
+	adr = (adr >> 1) & 3;
 	difOut(comp->dif, adr, val, (comp->regBE & 4));
 }
 
+// c8/ca/cc
 int pc98xx_fdc2_rd(Computer* comp, int adr) {
 	int res = -1;
-	adr = pc98xx_fdc_adr(comp, adr, 1);
+//	adr = pc98xx_fdc_adr(comp, adr, 1);
+	adr = (adr >> 1) & 3;
 	difIn(comp->dif, adr, &res, 0);
 //	printf("FDC2: %X: rd %.4X = %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, res);
 	return res;
@@ -812,7 +829,8 @@ int pc98xx_fdc2_rd(Computer* comp, int adr) {
 void pc98xx_fdc2_wr(Computer* comp, int adr, int val) {
 //	printf("FDC2: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
 //	if (((adr & 0x06) == 0x04) && (comp->regBE & 4)) val |= 8;	// force motor on if BE&4
-	adr = pc98xx_fdc_adr(comp, adr, 1);
+//	adr = pc98xx_fdc_adr(comp, adr, 1);
+	adr = (adr >> 1) & 3;
 	difOut(comp->dif, adr, val, 0);
 }
 
@@ -840,6 +858,7 @@ void pc98_dma_flp_tc(void* ptr) {
 	difTerminal(dif);		// stop current command execution
 }
 
+/*
 // fdc2 dma transfer
 
 int pc98_dma_flp2_rd(void* ptr, int* f) {
@@ -864,6 +883,7 @@ void pc98_dma_flp2_tc(void* ptr) {
 	DiskIF* dif = ((Computer*)ptr)->dif;
 	difTerminal(dif);
 }
+*/
 
 // 51,53,55,57 - 320KB FDD on 8255
 
@@ -887,7 +907,7 @@ void pc98xx_f55_wr(Computer* comp, int adr, int val) {
 // b3: rd:sw3-1		wr: -
 void pc98xx_be_wr(Computer* comp, int adr, int val) {
 	comp->regBE = val;
-	if (!(comp->DIPSW3 & 1)) {
+	if (comp->DIPSW3 & 1) {
 		fdc_set_hd(comp->dif->fdc, !!(val & 2));
 	}
 	if (!(val & 4)) {
@@ -1232,8 +1252,8 @@ int pc98xx_ack(Computer* comp) {
 // rs232: master.irq4 (int 0c)
 // slave pic: paster.irq7
 // printer: slave.irq0 (int 10h)
-// fdc2 (640KB): slave.irq2 (int 12h)
-// fdc1 (1MB): slave.irq3 (int 13h)
+// fdc (640KB): slave.irq2 (int 12h)
+// fdc (1MB): slave.irq3 (int 13h)
 // fpu: slave.irq6 (int 16h)
 // GND: slave.irq7
 // external devices: all others (master.3,5,6; slave.1,2,4,5)
@@ -1261,12 +1281,9 @@ void pc98xx_irq(Computer* comp, int id) {
 			uart_ready(comp->uart);
 			break;
 		case IRQ_UART_0: pic_int(comp->mpic, 1); break;
-		case IRQ_FDC: pic_int(comp->spic, 3); break;
-		case IRQ_FDC_RD: dma_ch_transfer(&comp->dma1->ch[2], comp->dma1->ptr); break;
-		case IRQ_FDC_WR: dma_ch_transfer(&comp->dma1->ch[2], comp->dma1->ptr); break;
-		case IRQ_FDC2: pic_int(comp->spic, 2); break;
-		case IRQ_FDC2_RD: dma_ch_transfer(&comp->dma1->ch[3], comp->dma1->ptr); break;
-		case IRQ_FDC2_WR: dma_ch_transfer(&comp->dma1->ch[3], comp->dma1->ptr); break;
+		case IRQ_FDC: pic_int(comp->spic, comp->dif->fdc->hd ? 3 : 2); break;
+		case IRQ_FDC_RD: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
+		case IRQ_FDC_WR: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
 	}
 }
 
@@ -1295,13 +1312,11 @@ void pc98xx_init(Computer* comp) {
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
 	// fdc
 	comp->dif->fdc->upd = 1;
-	comp->dif->fdc2->upd = 1;
 	dif_align_flps(comp->dif, comp->dif->fdc, 0, 1, 2, 3);
-	dif_align_flps(comp->dif, comp->dif->fdc2, 0, 1, 2, 3);
 	// dma
 	dma_set_cb(comp->dma1, pc98_dma_mrd, pc98_dma_mwr);					// mrd/mwr callbacks
-	dma_set_chan(comp->dma1, 2, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch2: fdc
-	dma_set_chan(comp->dma1, 3, pc98_dma_flp2_rd, pc98_dma_flp2_wr, pc98_dma_flp2_tc);	// ch3: fdc2
+	dma_set_chan(comp->dma1, 2, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch2: 1mb fdc
+	dma_set_chan(comp->dma1, 3, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch3: 640kb fdc (same one)
 }
 
 sndPair pc98xx_vol(Computer* comp, sndVolume* vol) {
