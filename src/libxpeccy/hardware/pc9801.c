@@ -217,7 +217,7 @@ void pc98xx_mem_map(Computer* comp) {
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
 	comp->DIPSW2 = 0x23;	// b2:40cpl
-	comp->DIPSW3 = 0x22;	// b0:fdc mode controlled by BE; b1:fixed fdc mode (if b0=0)
+	comp->DIPSW3 = 0x23;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
 	comp->portC = 0xff;
@@ -237,7 +237,7 @@ void pc98xx_reset(Computer* comp) {
 	} else {
 		vid_upd_timings(comp->vid, 1000/15);
 	}
-	comp->vid->linedbl = !(comp->portB & 8);
+	comp->vid->linedbl = !!(comp->portB & 8);	// CHECK:different for text/gfx modes?
 	comp->vid->vga.cpl = (comp->DIPSW2 & 4) ? 40 : 80;
 	dma_reset(comp->dma1);
 	pit_reset(comp->pit);
@@ -688,9 +688,9 @@ int pc98xx_gra_rd(Computer* comp, int adr) {
 
 xColor col_conv(int val) {
 	xColor col;
-	col.b = (val & 0x04) ? 0xa0 : 0x00;
-	col.g = (val & 0x02) ? 0xa0 : 0x00;
-	col.r = (val & 0x01) ? 0xa0 : 0x00;
+	col.b = (val & 0x01) ? 0xa0 : 0x00;
+	col.g = (val & 0x04) ? 0xa0 : 0x00;
+	col.r = (val & 0x02) ? 0xa0 : 0x00;
 	return col;
 }
 
@@ -702,28 +702,28 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 		case 2: break;
 		case 3: break;
 		// palette
-		case 4: if (comp->flg16col) {
+		case 4: if (comp->flg16col) {		// a8
 				comp->regCol = val & 15;
 			} else {
 				vid_set_col(comp->vid, 7, col_conv(val));
 				vid_set_col(comp->vid, 3, col_conv(val >> 4));
 			}
 			break;
-		case 5: if (comp->flg16col) {
+		case 5: if (comp->flg16col) {		// aa
 				vid_set_green(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
-			} else {
-				vid_set_col(comp->vid, 6, col_conv(val));
-				vid_set_col(comp->vid, 2, col_conv(val >> 4));
-			}
-			break;
-		case 6: if (comp->flg16col) {
-				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 5, col_conv(val));
 				vid_set_col(comp->vid, 1, col_conv(val >> 4));
 			}
 			break;
-		case 7: if (comp->flg16col) {
+		case 6: if (comp->flg16col) {		// ac
+				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+			} else {
+				vid_set_col(comp->vid, 6, col_conv(val));
+				vid_set_col(comp->vid, 2, col_conv(val >> 4));
+			}
+			break;
+		case 7: if (comp->flg16col) {		// ae
 				vid_set_red(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 4, col_conv(val));
@@ -1098,13 +1098,15 @@ int pc98xx_hdd_rd(Computer* comp, int adr) {
 }
 
 // fm sound (Yamaha 2203)
-
+// b1:ym2203 a0
+// in ts b14:port select
 void pc98xx_snd_wr(Computer* comp, int adr, int val) {
 	tsOut(comp->ts, adr << 13, val);
 }
 
 int pc98xx_snd_rd(Computer* comp, int adr) {
-	return tsIn(comp->ts, adr << 13);	// TODO: (adr>>14)&1 in tsIn
+	// rd 188: flags
+	return tsIn(comp->ts, adr << 13);
 }
 
 // cpu control
@@ -1250,13 +1252,13 @@ int pc98xx_ack(Computer* comp) {
 // keyboard: master.irq1 (int 09)
 // vsync: master.irq2 (int 0a)
 // rs232: master.irq4 (int 0c)
-// slave pic: paster.irq7
+// slave pic: master.irq7
 // printer: slave.irq0 (int 10h)
 // fdc (640KB): slave.irq2 (int 12h)
 // fdc (1MB): slave.irq3 (int 13h)
 // fpu: slave.irq6 (int 16h)
 // GND: slave.irq7
-// external devices: all others (master.3,5,6; slave.1,2,4,5)
+// external devices: all others (master.3,5,6; slave.1,4,5)
 void pc98xx_irq(Computer* comp, int id) {
 	switch(id) {
 		case IRQ_PIT_CH0:		// ch0: interval (master pic int0 -> cpu int8)
@@ -1291,7 +1293,8 @@ void pc98xx_sync(Computer* comp, int ns) {
 	difSync(comp->dif, ns);			// fdc
 	pit_sync(comp->pit, ns);		// timers
 	uart_sync(comp->uart, ns);		// kbd
-	dma_sync(comp->dma1, ns);
+	dma_sync(comp->dma1, ns);		// dma
+	tsSync(comp->ts, ns);			// ym2203
 }
 
 // kbd uart: 19200bps = 2400Bps
@@ -1321,8 +1324,10 @@ void pc98xx_init(Computer* comp) {
 
 sndPair pc98xx_vol(Computer* comp, sndVolume* vol) {
 	sndPair v;
-	v.left = 0;
-	v.right = 0;
+	// ym2203
+	v = tsGetVolume(comp->ts);
+	v.left = v.left * vol->ay / 100.0;
+	v.right = v.right * vol->ay / 100.0;
 	return v;
 }
 

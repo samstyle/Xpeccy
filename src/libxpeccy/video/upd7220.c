@@ -430,10 +430,12 @@ void upd7220_line(Video* vid) {
 		}
 	}
 	// move to next char line
-	vid->regCharLine++;
-	if (vid->regCharLine >= 8) { // vid->regCharHeight) {		// somewhy charHeight doesn't work properly (allways 16, but font char height is 8)
-		vid->regCharLine = 0;
-		vid->regLineNum++;
+	if (!(vid->ray.ys & 1)) {
+		vid->regCharLine++;
+		if (vid->regCharLine >= 8) { // vid->regCharHeight) {		// somewhy charHeight doesn't work properly (allways 16, but font char height is 8)
+			vid->regCharLine = 0;
+			vid->regLineNum++;
+		}
 	}
 }
 

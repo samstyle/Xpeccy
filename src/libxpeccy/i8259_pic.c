@@ -30,6 +30,7 @@ void pic_reset(PIC* pic) {
 	pic->pri = 0;
 }
 
+// TODO: check irr bit and emit irq only if corresponding isr bit is 0
 int pic_check_irr(PIC* pic) {
 	int msk;
 	int res = 0;
@@ -38,7 +39,9 @@ int pic_check_irr(PIC* pic) {
 	for (int n = 0; work && (n < 8); n++) {
 		lin = (pic->pri + n) & 7;
 		msk = 1 << lin;
-			if (pic->irr & msk) {			// input signal present
+			if (pic->isr & msk) {			// meet already served line, don't check remained lines with lower priority
+				work = 0;
+			} else if (pic->irr & msk) {		// input signal present
 				if (!(pic->imr & msk)) {	// not masked
 					pic->num = lin;
 					pic->isr |= msk;
@@ -52,8 +55,6 @@ int pic_check_irr(PIC* pic) {
 					res = 1;
 					work = 0;
 				}
-			} else if (pic->isr & msk) {		// meet already served line, don't check remained lines with lower priority
-				work = 0;
 			}
 	}
 	return res;

@@ -2987,14 +2987,14 @@ opCode i286_tabF6[8] = {
 };
 
 opCode i286_tabF7[8] = {
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "test :e,:2"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "test :e,:2"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "not :e"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "neg :e"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "mul :e"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "imul :e"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "div :e"},
-	{OF_MODRM | OF_WORD, 1, NULL, NULL, "idiv :e"}
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "testw :e,:2"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "testw :e,:2"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "notw :e"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "negw :e"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "mulw :e"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "imulw :e"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "divw :e"},
+	{OF_MODRM | OF_WORD, 1, NULL, NULL, "idivw :e"}
 };
 
 opCode i286_tabFE[8] = {

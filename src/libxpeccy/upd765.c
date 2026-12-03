@@ -74,7 +74,7 @@ void uResp(FDC* fdc, int len, int ie) {
 void uSetDrive(FDC* fdc) {
 	fdc->flp = fdc->flop[fdc->comBuf[0] & 3];
 	fdc->trk = fdc->flp->trk;		// or fdc->pcn[drive] ?
-	fdc->side = (fdc->comBuf[0] & 4) ? 1 : 0;
+	fdc->side = !!(fdc->comBuf[0] & 4);
 	fdc->sr0 &= 0xf8;
 	fdc->sr0 |= fdc->comBuf[0] & 7;	// hd & drive
 }
@@ -212,11 +212,11 @@ static fdcCall uCalib[] = {&uwargs,&ucalib00,&ucalib01,&ucalib02,&uTerm};
 // seek
 
 void useek00(FDC* fdc) {
+	int drv = fdc->comBuf[0] & 3;
 	uSetDrive(fdc);
-	// fdc->trk = fdc->flp->trk;		// wait, oh shi...
 	fdc->wait += turbo ? TRBSRT : fdc->srt;
 	fdc->pos++;
-	fdc->state |= (1 << fdc->comBuf[0] & 3);	// set "flp is in seek mode"
+	fdc->state |= (1 << drv);	// set "flp is in seek mode"
 }
 
 void useek01(FDC* fdc) {

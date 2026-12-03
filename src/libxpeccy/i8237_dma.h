@@ -37,6 +37,7 @@ typedef struct {
 	unsigned rdy:1;		// byte readed from mem to buf;
 	unsigned hold:1;	// hold address (if mem-mem)
 	unsigned memem:1;
+	unsigned bcnt:1;
 	unsigned short bar;	// base address
 	unsigned short car;	// current address
 	unsigned char par;	// page address register (high 4/8 bits of address)

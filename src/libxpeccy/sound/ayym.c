@@ -232,7 +232,6 @@ void tsOut(TSound* ts, int port, int val) {
 				ts->curChip->wr(ts->curChip, port, val);
 				break;
 		}
-
 	} else {
 		ts->curChip->wr(ts->curChip, port, val);
 	}

@@ -30,6 +30,7 @@ void dma_ch_res(DMAChan* ch) {
 	ch->par = 0;
 	ch->masked = 1;
 	ch->hold = 0;
+	ch->bcnt = 0;
 }
 
 void dma_reset(i8237DMA* dma) {
@@ -64,7 +65,10 @@ void dma_set_cb(i8237DMA* dma, cbdmamrd cr, cbdmamwr cw) {
 void dma_ch_count(DMAChan* ch, void* ptr) {
 	if (!ch->hold)
 		ch->car += (ch->mode & 0x20) ? -1 : 1;
-	ch->cwr--;
+	ch->bcnt ^= 1;
+	if (!ch->wrd || !!ch->bcnt) {
+		ch->cwr--;
+	}
 	if (ch->cwr == -1) {		// counter is 1 less than bytes must be sended
 		if (ch->tc)		// send terminal count signal
 			ch->tc(ptr);
@@ -72,6 +76,7 @@ void dma_ch_count(DMAChan* ch, void* ptr) {
 		if (ch->mode & 0x10) {	// auto restore
 			ch->car = ch->bar;
 			ch->cwr = ch->bwr;
+			ch->bcnt = 0;
 		}
 	}
 }
@@ -82,17 +87,23 @@ void dma_ch_transfer(DMAChan* ch, void* ptr) {
 	if (ch->masked) return;			// channel masked, no transfer
 	int flag = 0;
 	int b;
+	int adr;
 	switch((ch->mode >> 2) & 3) {
 		case 0:		// verify. just read from dev, not write to mem?
 			b = ch->rd ? ch->rd(ptr, &flag) : -1;
 			break;
 		case 1:		// dev->mem
 			b = ch->rd ? ch->rd(ptr, &flag) : -1;
-			if (flag && ch->mwr)
-				ch->mwr((ch->par << 16) | ch->car, b, ch->wrd, ptr);
+			if (flag && ch->mwr) {
+				adr = (ch->par << 16) | ch->car;
+				if (ch->wrd) adr <<= 1;
+				ch->mwr(adr, b, ch->wrd, ptr);
+			}
 			break;
 		case 2:		// mem->dev
-			b = ch->mrd ? ch->mrd((ch->par << 16) | ch->car, ch->wrd, ptr) : -1;	// TODO: check dev is ready first?
+			adr = (ch->par << 16) | ch->car;
+			if (ch->wrd) adr <<= 1;
+			b = ch->mrd ? ch->mrd(adr, ch->wrd, ptr) : -1;	// TODO: check dev is ready first?
 			if (ch->wr)
 				ch->wr(b, ptr, &flag);
 			break;
@@ -122,9 +133,10 @@ void dma_sync(i8237DMA* dma, int ns) {
 }
 
 int dma_wr_reg(i8237DMA* dma, int oldval, int val) {
-	if (dma->wrd) {
-		oldval = val & 0xffff;
-	} else if (dma->btr) {
+//	if (dma->wrd) {
+//		oldval = val & 0xffff;
+//	} else
+	if (dma->btr) {
 		oldval = (oldval & 0xff) | ((val << 8) & 0xff00);
 	} else {
 		oldval = (oldval & 0xff00) | (val & 0xff);
@@ -169,24 +181,25 @@ void dma_wr(i8237DMA* dma, int reg, int ch, int val) {
 			break;
 		case DMA_CH_BAR:
 			dma->ch[ch].bar = dma_wr_reg(dma, dma->ch[ch].bar, val) & 0xffff;
-			if (dma->wrd || !dma->btr) dma->ch[ch].car = dma->ch[ch].bar;
+			if (/*dma->wrd || */!dma->btr) dma->ch[ch].car = dma->ch[ch].bar;
 			break;
 		case DMA_CH_BWCR:
 			dma->ch[ch].bwr = dma_wr_reg(dma, dma->ch[ch].bwr, val) & 0xffff;
-			if (dma->wrd) dma->ch[ch].bwr <<= 1;
-			if (dma->wrd || !dma->btr) dma->ch[ch].cwr = dma->ch[ch].bwr;
+			//if (dma->wrd) dma->ch[ch].bwr <<= 1;
+			if (/*dma->wrd || */!dma->btr) {dma->ch[ch].cwr = dma->ch[ch].bwr; dma->ch[ch].bcnt = 0;}
 			break;
 		case DMA_CH_PAR:
-			dma->ch[ch].par = val & (dma->wrd ? 0xff : 0x0f);
+			dma->ch[ch].par = val & 0x0f; // val & (dma->wrd ? 0xff : 0x0f);
 			break;
 	}
 }
 
 int dma_rd_reg(i8237DMA* dma, unsigned short val) {
 	int res;
-	if (dma->wrd) {
-		 res = val & 0xffff;
-	} else if (dma->btr) {
+//	if (dma->wrd) {
+//		 res = val & 0xffff;
+//	} else
+	if (dma->btr) {
 		res = (val >> 8) & 0xff;
 	} else {
 		res = val & 0xff;
@@ -210,10 +223,11 @@ int dma_rd(i8237DMA* dma, int reg, int ch) {
 			break;
 		case DMA_CH_BWCR:
 			res = dma_rd_reg(dma, dma->ch[ch].bwr);
-			if (dma->wrd) res >>= 1;
+			//if (dma->wrd) res >>= 1;
 			break;
 		case DMA_CH_PAR:
-			res = dma->ch[ch].par & (dma->wrd ? 0xff : 0x0f);
+			// res = dma->ch[ch].par & (dma->wrd ? 0xff : 0x0f);
+			res = dma->ch[ch].par & 0x0f;		// ff for 24bit address bus
 			break;
 	}
 	return res;

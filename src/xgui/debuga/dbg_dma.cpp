@@ -63,5 +63,5 @@ xDmaWidget::xDmaWidget(QString i, QString t, QWidget* p):xDockWidget(i,t,p) {
 }
 
 void xDmaWidget::draw() {
-	ui.tableDMA->update();
+	ui.tableDMA->reset();
 }
