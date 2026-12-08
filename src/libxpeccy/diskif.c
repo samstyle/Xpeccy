@@ -41,10 +41,10 @@ void dhw_irq(int id, void* p) {
 void fdc_set_hd(FDC* fdc, int hd) {
 	fdc->hd = !!hd;
 	fdc->bytedelay = hd ? 16000 : 32000;
-	flp_set_hd(fdc->flop[0], hd);
-	flp_set_hd(fdc->flop[1], hd);
-	flp_set_hd(fdc->flop[2], hd);
-	flp_set_hd(fdc->flop[3], hd);
+//	flp_set_hd(fdc->flop[0], hd);
+//	flp_set_hd(fdc->flop[1], hd);
+//	flp_set_hd(fdc->flop[2], hd);
+//	flp_set_hd(fdc->flop[3], hd);
 }
 
 // BDI (VG93)

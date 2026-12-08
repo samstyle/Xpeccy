@@ -3,6 +3,8 @@
 
 #include "upd7220.h"
 
+#define	regLineCnt reg[64]
+
 upd7220* upd7220_create() {
 	upd7220* upd = (upd7220*)malloc(sizeof(upd7220));
 	if (upd) {
@@ -97,6 +99,20 @@ void upd7220_master(Video* vid, upd7220* upd) {
 // b7..2,p8	VBP		Vertical back porch width
 void upd7220_sync(Video* vid, upd7220* upd) {
 //	vid->vga.cpl = upd->inbuf.data[2] + 2;		// symbols/row
+//	vid->nogfx = !(upd->inbuf.data[0] & 1);
+	upd->off = !(upd->inbuf.data[0] & 1);
+	upd->pitch = (upd->inbuf.data[2] + 2);
+	switch(upd->inbuf.data[1] & 0x22) {	// c,g flags
+		case 0x00: upd->mode = UPD7220_MIX; break;
+		case 0x02: upd->mode = UPD7220_GRAF; break;
+		case 0x20: upd->mode = UPD7220_TEXT; break;
+		case 0x22: upd->mode = UPD7220_NONE; break;	// illegal
+	}
+}
+
+void upd7220_res(Video* vid, upd7220* upd) {
+	upd7220_reset(vid, upd);
+//	upd7220_sync(vid, upd);
 }
 
 // com = 4B
@@ -119,6 +135,7 @@ void upd7220_cchar(Video* vid, upd7220* upd) {
 // com = 47	pitch
 // p1		words/line
 void upd7220_pitch(Video* vid, upd7220* upd) {
+	upd->pitch = upd->inbuf.data[1];
 }
 
 // com = 46	zoom
@@ -133,8 +150,12 @@ void upd7220_zoom(Video* vid, upd7220* upd) {
 // param.ram: 4 blocks x 4 bytes (text mode), 2 blocks x 4 bytes + 8bytes/4words (mix mode)
 // +0,1		start address (text:13bits, mixed:18bits (b0,1 of +2 is msb)
 // +2,3		b7-4(+2),b5-0(+3) - length of area (line count)
-// +3.bit6	in mixed mode 0=grf 1=txt)
+// +3.bit6	in mixed mode 0=grf 1=txt
 // +3.bit7	WD - wide display, 2words/cycle (?)
+
+// 1st area starts at line 0
+// 2nd area starts right after area2
+// and so on
 void upd7220_pram(Video* vid, upd7220* upd) {
 	upd->par[upd->inbuf.data[0] & 0x0f] = upd->inbuf.data[1];
 	upd->inbuf.data[0]++;	// move to next address
@@ -178,20 +199,41 @@ void upd7220_wsetcnt(upd7220* upd, int type) {
 
 void upd7220_wdat(Video* vid, upd7220* upd) {
 	int type = (upd->inbuf.data[0] >> 3) & 3;
-//	int mode = upd->inbuf.data[0] & 3;
+	int mode = upd->inbuf.data[0] & 3;
 	if (upd->inbuf.pos == 1) {	// no params transfered yet
 		upd7220_wsetcnt(upd, type);
 	} else {
+		xreg16 r;
+		r.w = 0;
 		switch(type) {
 			case 0:
-				vid->ram[upd->ead & 0x3fff] = upd->inbuf.data[1];
-				vid->ram[(upd->ead + 1) & 0x3fff] = upd->inbuf.data[2];
+				r.l = upd->inbuf.data[1];
+				r.h = upd->inbuf.data[2];
 				break;
 			case 1:
-				vid->ram[upd->ead & 0x3fff] = upd->inbuf.data[1];
+				r.l = upd->inbuf.data[1];
+				r.h = 0x00;
 				break;
 			case 3:
-				vid->ram[(upd->ead + 1) & 0x3fff] = upd->inbuf.data[1];
+				r.l = 0x00;
+				r.h = upd->inbuf.data[1];
+				break;
+		}
+		switch (mode) {
+			case 0x00:
+				vid->ram[upd->ead] = r.l;
+				vid->ram[upd->ead + 1] = r.h;
+				break;
+			case 0x01:
+				// complement?
+				break;
+			case 0x02:
+				vid->ram[upd->ead] &= ~r.l;
+				vid->ram[upd->ead + 1] &= ~r.h;
+				break;
+			case 0x03:
+				vid->ram[upd->ead] |= r.l;
+				vid->ram[upd->ead + 1] |= r.h;
 				break;
 		}
 		upd->ead += 2;
@@ -208,7 +250,7 @@ typedef struct {
 } upd7220com;
 
 upd7220com gdc_com_tab[] = {
-	{0xff, 0x00, 0, upd7220_reset},		// reset
+	{0xff, 0x00, 0, upd7220_res},		// reset
 	{0xfe, 0x0e, 8, upd7220_sync},		// sync (set geometry)
 	{0xfe, 0x6e, 0, upd7220_master},	// (b0 = 1:master/0:slave) - sync mode
 	{0xff, 0x6b, 0, upd7220_start},		// start - enable output
@@ -243,7 +285,7 @@ void upd7220_exec(Video* vid, upd7220* upd) {
 		itm->exec(vid, upd);	// execute command
 	} else if (itm->com != 0) {
 		printf("upd7220 command %.2X not implemented\n", upd->inbuf.data[0]);
-		vid_irq(vid, IRQ_BRK);
+		// vid_irq(vid, IRQ_BRK);
 	}
 }
 
@@ -292,6 +334,7 @@ void upd7220_wr(Video* vid, upd7220* upd, int adr, int val) {
 				upd7220_exec(vid, upd);
 			}
 		} else {			// not valid
+			printf("7220 unknown command %.2X\n",upd->inbuf.data[0]);
 			// ...
 		}
 	} else {
@@ -337,15 +380,21 @@ void upd7220_wr(Video* vid, upd7220* upd, int adr, int val) {
 // 8col - 0,1,2. plane 3 unused
 // mono - each plane is separate screen
 
+// mix image: line over linb
 void upd7220_dot(Video* vid) {
+#if 1
+	vid_dot_half(vid, vid->line[vid->ray.xs << 1]);
+	vid_dot_half(vid, vid->line[vid->ray.xs << 1]);
+#else
 	int pos = vid->ray.xs << 1;
-	int tc = vid->line[pos];
-	int gc = vid->linb[pos];
-	vid_dot_half(vid, tc ? tc : gc);
+	int c = vid->line[pos];
+	if (!c) c = vid->linb[pos];
+	vid_dot_half(vid, c);
 	pos++;
-	tc = vid->line[pos];
-	gc = vid->linb[pos];
-	vid_dot_half(vid, tc ? tc : gc);
+	c = vid->line[pos];
+	if (!c) c = vid->linb[pos];
+	vid_dot_half(vid, c);
+#endif
 }
 
 // higres = DIPSW1-1 (1:highres, 0:normal). read - pc98xx port33.bit3
@@ -354,92 +403,135 @@ void upd7220_dot(Video* vid) {
 
 int brg_to_grb[8] = {0,4,2,6,1,5,3,7};
 
-void upd7220_line(Video* vid) {
-	if (vid->txt7220->inbuf.queue > 0) vid->txt7220->inbuf.queue--;
-	if (vid->grf7220->inbuf.queue > 0) vid->grf7220->inbuf.queue--;
-// form text line (vid->line)
-//	int line = vid->ray.ys / vid->regCharHeight;
-//	int clin = vid->ray.ys % vid->regCharHeight;
-	int c = 7;
-	int adr = vid->regLineNum * 160;		// adr of line start (160 bytes / line)
-	int pos = 0;
-//	int clin = vid->ray.ys & 0x07;			// line inside char
-	int i, j;
-	int chr;
-	int atr;
-	if (vid->txt7220->off || vid->nogfx) {
-		memset(vid->line, 0x00, 0x500);
-	} else {
-		// vid->vga.cpl = 40/80 - chars in line
-		// CHECK: for 40chars/line char is 4 bytes in vmem
-		for (i = 0; i < vid->vga.cpl; i++) {
+void upd_set_zone(upd7220* upd, int n) {
+	upd->zone.n = n & 3;
+	int a = (n * 4) & 15;		// addr in pram
+	switch(upd->mode) {
+		case UPD7220_TEXT:
+			upd->zone.sad = (upd->par[a] | (upd->par[a+1] << 8));
+			upd->zone.len = ((upd->par[a+2] >> 4) | (upd->par[a+3] << 4)) & 0x3ff;
+			upd->zone.grf = 0;
+			break;
+		case UPD7220_GRAF:
+			upd->zone.sad = (upd->par[a] | (upd->par[a+1] << 8) | (upd->par[a+2] << 16));
+			upd->zone.len = ((upd->par[a+2] >> 4) | (upd->par[a+3] << 4)) & 0x3ff;
+			upd->zone.grf = 1;
+			break;
+		case UPD7220_MIX:
+			upd->zone.sad = (upd->par[a] | (upd->par[a+1] << 8) | (upd->par[a+2] << 16));
+			upd->zone.len = ((upd->par[a+2] >> 4) | (upd->par[a+3] << 4)) & 0x3ff;
+			upd->zone.grf = !!(upd->par[a+3] & 0x40);
+			break;
+		default:
+			upd->zone.sad = 0;
+			upd->zone.len = 511;
+			upd->zone.grf = 1;
+			break;
+	}
+	upd->zone.sad <<= 1;	// words
+	if (upd->par[3] & 0x80) upd->zone.len <<= 1;
+	upd->zone.lcnt = 0;
+}
+
+void upd_line(Video* vid, upd7220* upd, unsigned char* buf) {
+	int adr;
+	int i,j;
+	int pos = 0;	// pos in buffer (0x500 bytes)
+	int chr,atr;	// text symbol nr and attribute
+	int bc = 0;	// text bg/fg colors
+	int fc = 7;
+	int pln0, pln1, pln2, pln3;	// data from planes
+	if (upd->inbuf.queue > 0) upd->inbuf.queue--;
+	if (upd->off /*|| vid->nogfx*/ || (upd->mode == UPD7220_NONE)) {
+		memset(buf, 0x00, 0x500);
+	} else if (upd->zone.grf) {	// gfx image
+		adr = (upd->zone.sad + upd->zone.lcnt * upd->pitch); // 80
+		//adr = upd->zone.lcnt * 80;
+		for (i = 0; i < 80; i++) {			// 80 bytes, 40 words, 640 dots
+			adr &= 0x7fff;				// lock in single plane
+			if (i < upd->pitch) {
+				pln0 = vid->ram[0x8000 + adr];
+				pln1 = vid->ram[0x10000 + adr];
+				pln2 = vid->ram[0x18000 + adr];
+				pln3 = vid->ram[0x20000 + adr];
+			} else {
+				pln0 = pln1 = pln2 = pln3 = 0;
+			}
+			chr = 0x80;
+			for (j = 0; j < 8; j++) {
+				fc = 0;
+				if (pln0 & chr) fc |= 1;
+				if (pln1 & chr) fc |= 2;
+				if (pln2 & chr) fc |= 4;
+				if (pln3 & chr) fc |= 8;
+				buf[pos++] = fc;
+				buf[pos++] = fc;
+				chr >>= 1;
+			}
+			adr++;
+		}
+	} else {			// txt image
+		adr = (upd->zone.sad + vid->regLineNum * upd->pitch) & 0x1fff;		// 160
+		// adr = upd->zone.lcnt * 160;
+		for(i = 0; i < vid->vga.cpl; i++) {
 			chr = (vid->ram[adr] & 0xff) | (vid->ram[adr + 1] << 8);
 			atr = (vid->ram[adr | 0x2000] & 0xff) | (vid->ram[adr | 0x2001] << 8);	// char attribute
-			c = brg_to_grb[(atr >> 5) & 7];				// color (brg ? )
+			fc = brg_to_grb[(atr >> 5) & 7];				// color (brg ? )
 			chr = (chr << 3) + vid->regCharLine;			// for 8x8 chars
 			chr = (vid_fnt_rd(vid, chr) << 8) | (vid_fnt_rd(vid, chr | 1) & 0xff);		// 16 bit of pixels, do something with 283K kanjirom
 			if (atr & 4) chr ^= 0xffff;			// invert
 			if ((atr & 2) && vid->flash) chr ^= 0xffff;	// blink TODO:blink rate
-
 			if (vid->flgShowCrs && ((adr & 0xffff) == vid->txt7220->ead)) {
 				if ((vid->regCharLine >= vid->regCrsStart) && ((vid->ray.ys & 7) < vid->regCrsEnd)) {
 					chr = 0xffff;
 				}
 			}
-
-			// TODO: atr.invert, atr.blink, atr.stroked
+			// TODO: atr.stroked
 			for (j = 0; j < 8; j++) {
-				// TODO: fg/bg color for text mode
 				// TODO: lowres mode
-				vid->line[pos++] = (chr & 0x8000) ? c : 0;
-				vid->line[pos++] = (chr & 0x8000) ? c : 0;
+				buf[pos++] = (chr & 0x8000) ? fc : bc;
+				buf[pos++] = (chr & 0x8000) ? fc : bc;
 				if (vid->vga.cpl == 40) {
-					vid->line[pos++] = (chr & 0x8000) ? c : 0;
-					vid->line[pos++] = (chr & 0x8000) ? c : 0;
+					buf[pos++] = (chr & 0x8000) ? fc : bc;
+					buf[pos++] = (chr & 0x8000) ? fc : bc;
 				}
 				chr <<= 1;
 			}
 			adr += 2;								// next char
+			adr &= 0x1fff;
 			if (vid->vga.cpl == 40) adr += 2;
 		}
-	}
-// form graphic line (vid->linb)
-	if (vid->grf7220->off || vid->nogfx) {
-		memset(vid->linb, 0x00, 0x500);
-	} else {
-		int pln0, pln1, pln2, pln3;	// data from planes
-		pos = 0;
-		adr = vid->ray.ys * 80;
-		for (i = 0; i < 80; i++) {
-			pln0 = vid->ram[0x8000 + adr];
-			pln1 = vid->ram[0x10000 + adr];
-			pln2 = vid->ram[0x18000 + adr];
-			pln3 = vid->ram[0x20000 + adr];
-			chr = 0x80;
-			for (j = 0; j < 8; j++) {
-				c = 0;
-				if (pln0 & chr) c |= 1;
-				if (pln1 & chr) c |= 2;
-				if (pln2 & chr) c |= 4;
-				if (pln3 & chr) c |= 8;
-				vid->linb[pos++] = c;
-				vid->linb[pos++] = c;
-				chr >>= 1;
+		// move to next char line
+		if ((upd->zone.lcnt & 1)) {
+			vid->regCharLine++;
+			if (vid->regCharLine >= 8) {//vid->regCharHeight) {		// somewhy charHeight doesn't work properly (allways 16, but font char height is 8)
+				vid->regCharLine = 0;
+				vid->regLineNum++;
 			}
-			adr++;
 		}
 	}
-	// move to next char line
-	if (!(vid->ray.ys & 1)) {
-		vid->regCharLine++;
-		if (vid->regCharLine >= 8) { // vid->regCharHeight) {		// somewhy charHeight doesn't work properly (allways 16, but font char height is 8)
-			vid->regCharLine = 0;
-			vid->regLineNum++;
+	upd->zone.lcnt++;
+	if (upd->zone.lcnt >= upd->zone.len) {
+		upd_set_zone(upd, upd->zone.n + 1);
+		vid->regCharLine = 0;
+		vid->regLineNum = 0;
+	}
+}
+
+void upd7220_line(Video* vid) {
+	upd_line(vid, vid->txt7220, vid->line);
+	upd_line(vid, vid->grf7220, vid->linb);
+	for (int i = 0; i < 0x500; i++) {
+		if (!vid->line[i]) {
+			vid->line[i] = vid->linb[i];
 		}
 	}
 }
 
 void upd7220_frame(Video* vid) {
-	vid->regLineNum = 0;
-	vid->regCharLine = 0;
+	vid->regLineNum = 0;		// char lines (usually height is 8 or 16px)
+	vid->regCharLine = 0;		// raster line inside char line
+	vid->regLineCnt = 0;		// zone line counter
+	upd_set_zone(vid->txt7220, 0);
+	upd_set_zone(vid->grf7220, 0);
 }

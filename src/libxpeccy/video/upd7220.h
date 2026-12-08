@@ -19,13 +19,29 @@ typedef struct {
 	int queue;	// +1 each writing in fifo, -1 each line(?) when >0; 16 = fifo full, 0 = fifo empty
 } x7220buf;
 
+enum {
+	UPD7220_NONE = 0,
+	UPD7220_TEXT,
+	UPD7220_GRAF,
+	UPD7220_MIX
+};
+
 typedef struct {
 	unsigned off:1;		// don't display
 	unsigned master:1;	// is master
+	int mode;		// none/txt/grf/mix
 	x7220buf inbuf;		// command [0]=com, [1+]=params
 	x7220buf outbuf;	// answer
 	unsigned char par[16];	// parameter/window ram
 	int ead;
+	int pitch;
+	struct {
+		unsigned grf:1;
+		int n;
+		int sad;
+		int len;
+		int lcnt;
+	} zone;
 } upd7220;
 
 upd7220* upd7220_create();

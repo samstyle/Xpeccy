@@ -75,7 +75,6 @@ void x86_exception(CPU* cpu, int n, int ec) {
 
 // REAL mode:
 
-
 void i286_int_real(CPU* cpu, int vec) {
 	if (cpu->flgHALT) {
 		cpu->flgHALT = 0;
@@ -193,7 +192,9 @@ void i286_ext_int(CPU* cpu) {
 	} else if (cpu->flgI) {
 		cpu->intrq &= ~I286_INT;
 		cpu->intvec = cpu->xack(cpu->xptr);
-		i286_interrupt(cpu, cpu->intvec);
+		if (!(cpu->intvec < 0)) {
+			i286_interrupt(cpu, cpu->intvec);
+		}
 	}
 }
 

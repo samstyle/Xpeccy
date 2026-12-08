@@ -57,6 +57,9 @@ enum {
 	ERR_FDI_SIGN,		// fdi signature error
 	ERR_FDI_HEAD,		// wrong fdi heads count
 
+	ERR_FIM_SIGN,
+	ERR_DCU_TYPE,
+
 	ERR_SCL_SIGN,		// scl signature error
 	ERR_SCL_MANY,		// too many files in scl
 
@@ -210,6 +213,8 @@ int loadUDI(Computer*,const char*,int);
 int saveUDI(Computer*,const char*,int);
 
 int loadFDI(Computer*,const char*,int);
+int loadFIM(Computer*,const char*,int);
+int loadDCU(Computer*,const char*,int);
 
 int loadDSK(Computer*,const char*,int);
 int saveDSK(Computer*,const char*,int);

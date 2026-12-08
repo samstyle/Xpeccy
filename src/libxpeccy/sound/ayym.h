@@ -64,6 +64,7 @@ typedef void(*sccbcmn)(aymChip*);
 
 typedef int(*ayxrd)(int, void*);
 typedef void(*ayxwr)(int, int, void*);
+typedef void(*ayxcb)(int, void*);
 
 typedef struct {
 	int id;
@@ -125,11 +126,7 @@ typedef struct {
 		xAdsr dec;
 		xAdsr sus;
 		xAdsr rel;
-//		int atkrate;
-//		int decrate;
-//		int susrate;
 		int suslev;	// [0;1024]
-//		int relrate;
 		int envflag;
 		int envinv;
 		int att;			// 0:max, 1023:min
@@ -160,9 +157,12 @@ struct aymChip {
 	sccbsync sync;
 	sccbvol vol;
 
+	ayxcb xirq;		// irq callback/ptr
+	void* xptr;
+
 	ayxrd xrd;		// read/write callbacks for ports 14,15
 	ayxwr xwr;
-	void* xptr;
+	void* dptr;		// pointer for reg E/F ports
 
 	aymChan chanA;		// psg/ssg channels
 	aymChan chanB;
@@ -173,11 +173,11 @@ struct aymChip {
 	int per;		// period ns len
 	int cnt;		// ns countdown
 
-	int pscnt;	// pre-scaler: (2,3,6) of master ticks
-	int fmcnt;	// fm: 12 pre-scaled ticks
-	int eg_timer;	// eg: 3 fm ticks
-	unsigned eg_cnt:12;// inc each eg tick (12 bit)
-	int sg_cnt;	// ssg divider counter
+	int pscnt;		// pre-scaler: (2,3,6) of master ticks
+	int fmcnt;		// fm: 12 pre-scaled ticks
+	int eg_timer;		// eg: 3 fm ticks
+	unsigned eg_cnt:12;	// inc each eg tick (12 bit)
+	int sg_cnt;		// ssg divider counter
 
 	fmChan chanFM[3];	// fm channels
 	int fmdiv;		// divider for fm (2/3/6)
@@ -185,7 +185,9 @@ struct aymChip {
 	int divmode:2;		// 2bits
 	int ta_value;		// timerA initial value
 	int ta_cnt;		// timerA: 2 eg ticks
+	int ta_tcnt;
 	int tb_cnt;		// timerB: 32 eg ticks
+	int tb_tcnt;
 
 	unsigned char curReg;
 	unsigned char reg[256];
@@ -216,7 +218,7 @@ void init_sin_tab();
 void chip_set_type(aymChip*, int);
 void chip_set_xdev(aymChip*, ayxrd, ayxwr, void*);
 
-TSound* tsCreate(int,int,int);
+TSound* tsCreate(int,int,int,ayxcb,void*);
 void tsDestroy(TSound*);
 void tsReset(TSound*);
 int tsIn(TSound*,int);

@@ -1267,7 +1267,7 @@ opCode i8080_tab[256] = {
 	{0, 5, iop_e8, 0, "rpe"},
 	{0, 5, iop_e9, 0, "pchl"},
 	{0, 4, iop_ea, 0, "jpe :2"},
-	{0, 5, iop_eb, 0, "xchg"},
+	{0, 4, iop_eb, 0, "xchg"},
 	{OF_SKIPABLE, 5, iop_ec, 0, "cpe :2"},
 	{OF_SKIPABLE, 5, iop_cd, 0, "call :2"},
 	{0, 4, iop_ee, 0, "xri :1"},

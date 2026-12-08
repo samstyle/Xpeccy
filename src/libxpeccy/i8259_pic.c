@@ -7,11 +7,12 @@
 
 #include "i8259_pic.h"
 
-PIC* pic_create(int m, cbirq ci, void* p) {
+PIC* pic_create(int n, cbirq ci, void* p) {
 	PIC* pic = (PIC*)malloc(sizeof(PIC));
 	if (pic) {
 		memset(pic, 0, sizeof(PIC));
-		pic->master = m ? 1 : 0;
+		// pic->master = m ? 1 : 0;
+		pic->irqn = n;
 		pic->xirq = ci;
 		pic->xptr = p;
 	}
@@ -40,18 +41,22 @@ int pic_check_irr(PIC* pic) {
 		lin = (pic->pri + n) & 7;
 		msk = 1 << lin;
 			if (pic->isr & msk) {			// meet already served line, don't check remained lines with lower priority
+				// but if it is nested input...
+				if ((pic->icw3 & msk) && !(pic->imr & msk)) {
+					pic->num = lin;
+					pic->xirq(pic->irqn, pic->xptr);
+					res = 1;
+				}
 				work = 0;
 			} else if (pic->irr & msk) {		// input signal present
 				if (!(pic->imr & msk)) {	// not masked
 					pic->num = lin;
-					pic->isr |= msk;
-					// pic->irr &= ~msk;		// NOTE: irr must be active until eoi
-					if (pic->master && (pic->icw3 & msk)) {		// slave pic on this line
+					if (pic->icw3 & msk) {		// slave pic on this line
 						pic->vec = -1;
 					} else {
 						pic->vec = (pic->icw2 & 0xf8) | lin;
 					}
-					pic->xirq(pic->master ? IRQ_MASTER_PIC : IRQ_SLAVE_PIC, pic->xptr);
+					pic->xirq(pic->irqn, pic->xptr);
 					res = 1;
 					work = 0;
 				}
@@ -60,6 +65,7 @@ int pic_check_irr(PIC* pic) {
 	return res;
 }
 
+// TODO: every irr input signal must be active while emiter don't reset it, even if masked by imr
 int pic_int(PIC* pic, int num) {
 	int mask = (1 << (num & 7));
 	mask &= ~pic->imr;		// 0=masked
@@ -72,35 +78,47 @@ void pic_rotate(PIC* pic, int n) {
 	pic->pri = (n + 1) & 7;
 }
 
+int pic_get_line(PIC* pic) {
+	int num = 0;
+	while ((num < 8) && !(pic->isr & (1 << ((num + pic->pri) & 7)))) {
+		num++;
+	}
+	return (num < 8) ? ((num + pic->pri) & 7) : 8;
+}
+
 // It should be noted that an ISR bit that is masked by an
 // IMR bit will not be cleared by a non-specific EOI if
 // the 8259A is in the Special Mask Mode.
 void pic_eoi(PIC* pic, int num) {
 	if (num < 0) {			// find served line with top priority
-		num = -1;
-		while ((num < 8) && !(pic->isr & (1 << ((num + pic->pri) & 7)))) {
-			num++;
-		}
-		if (num < 8) {
-			num = (num + pic->pri) & 7;
-		}
+		num = pic_get_line(pic);
 	}
 	if (num < 8) {
 		if (!pic->smm || !(pic->imr & (1 << num))) {	// not in special mask mode or not masked
 			pic->isr &= ~(1 << num);
 		}
-		pic->irr &= ~(1 << num);
-		pic_check_irr(pic);
+		pic_check_irr(pic);				// check next int
 	}
 }
 
 // TODO: return vector for int with hightst priority and isr=1
+// INTA: 0 -> irr bit -> isr bit
 int pic_ack(PIC* pic) {
-	if ((pic->icw4 & 2) && pic->master) {		// automatic eoi
-		pic_eoi(pic, pic->num);
-		if (pic->rot) pic_rotate(pic, pic->num);	// rotate priority (set num+1 as top prior)
+	if (pic->imr & (1 << pic->num)) return -1;
+	// move irr bit to isr
+	pic->irr &= ~(1 << pic->num);
+	pic->isr |= (1 << pic->num);
+	// BUUUUUT find isr bit with highest priority
+	int n = pic_get_line(pic);
+	if (n > 7) return -1;			// not found
+	if (0 || (pic->icw4 & 2)) {		// automatic eoi
+		pic_eoi(pic, n);
+		if (pic->rot) pic_rotate(pic, n);	// rotate priority (set num+1 as top prior)
 	}
-	return pic->vec;
+	if (pic->icw3 & (1 << n)) {
+		return -1;	// slave
+	}
+	return (pic->icw2 & 0xf8) | (n & 7);
 }
 
 // rd/wr
@@ -110,7 +128,6 @@ void pic_wr(PIC* pic, int adr, int data) {
 		switch(pic->mode) {
 			case PIC_OCWX:
 				pic->imr = data & 0xff;
-				// TODO: if active irr unmasked, it will acknowledged
 				pic_check_irr(pic);
 				break;
 			case PIC_ICW2:
@@ -133,6 +150,7 @@ void pic_wr(PIC* pic, int adr, int data) {
 		}
 	} else {		// wr command
 		if (data & 0x10) {		// init
+			pic_reset(pic);
 			pic->icw1 = data & 0xff;
 			pic->mode = PIC_ICW2;
 		} else if (data & 0x08) {	// ocw3 (example: 0b = 00001011)

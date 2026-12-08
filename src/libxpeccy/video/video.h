@@ -327,10 +327,10 @@ struct Video {
 		cbvid ega_cbline;
 	} vga;
 
-	unsigned char line[0x500];		// buffer for render sprites & tiles
-	unsigned char linb[0x500];		// buffer for rendered bitplane
+	unsigned char line[0x500];		// 1st buffer for render
+	unsigned char linb[0x500];		// 2nd buffer for render
 	struct {
-		unsigned char* data;		// ATM/C64/CGA text mode font (8K for CGA font)		NOTE: pc98xx kanji.rom size is 282KB
+		unsigned char* data;		// ATM/C64/xGA/PC98xx text mode font		NOTE: pc98xx kanji.rom size is 282KB
 		int size;
 		char* path;
 	} font;

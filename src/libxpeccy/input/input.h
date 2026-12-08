@@ -142,6 +142,7 @@ typedef struct {
 	int outbuf;
 	int queueSize;
 	int data;
+	int ns;
 	// callbacks
 	cbirq xirq;
 	void* xptr;

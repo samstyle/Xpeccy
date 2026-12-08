@@ -28,7 +28,7 @@ int ay_rd(aymChip* ay, int adr) {
 			case 14:
 				if (!(ay->reg[7] & 0x40)) {
 					//res = ay->reg[14];
-					res = ay->xrd ? ay->xrd(0, ay->xptr) : 0xff;
+					res = ay->xrd ? ay->xrd(0, ay->dptr) : 0xff;
 				} else {
 					res = 0x00;
 				}
@@ -36,7 +36,7 @@ int ay_rd(aymChip* ay, int adr) {
 			case 15:
 				if (!(ay->reg[7] & 0x80)) {
 					// res = ay->reg[15];
-					res = ay->xrd ? ay->xrd(1, ay->xptr) : 0xff;
+					res = ay->xrd ? ay->xrd(1, ay->dptr) : 0xff;
 				} else {
 					res = 0x00;
 				}
@@ -113,13 +113,13 @@ void ay_set_reg(aymChip* chip, int val) {
 		case 0x0e:
 			if (chip->reg[7] & 0x40) {
 				chip->reg[14] = val & 0xff;
-				if (chip->xwr) chip->xwr(0, val, chip->xptr);
+				if (chip->xwr) chip->xwr(0, val, chip->dptr);
 			}
 			break;
 		case 0x0f:
 			if (chip->reg[7] & 0x80) {
 				chip->reg[15] = val & 0xff;
-				if (chip->xwr) chip->xwr(0, val, chip->xptr);
+				if (chip->xwr) chip->xwr(0, val, chip->dptr);
 			}
 			break;
 	}

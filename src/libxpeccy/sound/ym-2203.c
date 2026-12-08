@@ -1,4 +1,5 @@
 #include "ayym.h"
+#include "../defines.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -443,12 +444,12 @@ void ym2203_fmchan_connect(fmChan* ch) {
 
 void ay_tick(aymChip*);
 
+#define TIMER_NEW	1
+
 // NOTE: chip->per is half-period
 void ym2203_sync(aymChip* chip, int ns) {
 	if (chip->per < 1) return;
-
 	chip->cnt -= ns;
-
 	while (chip->cnt < 0) {
 		if (chip->wait > 0) {
 			chip->wait--;
@@ -459,6 +460,49 @@ void ym2203_sync(aymChip* chip, int ns) {
 		if (chip->pscnt & 1) {
 			ay_tick(chip);
 		}
+#if TIMER_NEW
+		// timer A,B have periods 72 and 1152 input ticks (before pre-scaler)
+		// looks like timers must be x3 faster (according videos on youtube)
+		// timer A
+		if (chip->reg[0x27] & 1) {
+			chip->ta_tcnt--;
+			if (chip->ta_tcnt <= 0) {
+				chip->ta_tcnt = 72/2;		// /2 cuz ticked by half-periods
+				chip->ta_cnt--;
+				if (chip->ta_cnt <= 0) {	// overflow
+					chip->ta_cnt = (1024 - chip->ta_value);
+					chip->reg[0xff] |= 2;
+					if (chip->reg[0x27] & 4) {	// irq enabled
+						// irq
+						chip->xirq(IRQ_SND_TIMER, chip->xptr);
+					}
+					// switch ch3 op keys
+					if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state (even if int disabled)
+						ym2203_op_key(&chip->chanFM[2].op[0], 1);
+						ym2203_op_key(&chip->chanFM[2].op[1], 1);
+						ym2203_op_key(&chip->chanFM[2].op[2], 1);
+						ym2203_op_key(&chip->chanFM[2].op[3], 1);
+					}
+				}
+			}
+		}
+		// timer B
+		if (chip->reg[0x27] & 2) {
+			chip->tb_tcnt--;
+			if (chip->tb_tcnt <= 0) {
+				chip->tb_tcnt = 1152/2;
+				chip->tb_cnt--;
+				if (chip->tb_cnt <= 0) {	// overflow
+					chip->tb_cnt = (256 - chip->reg[0x26]);
+					chip->reg[0xff] |= 1;
+					if (chip->reg[0x27] & 8) {	// irq enabled
+						// irq
+						chip->xirq(IRQ_SND_TIMER, chip->xptr);
+					}
+				}
+			}
+		}
+#endif
 		if (chip->pscnt >= chip->fmdiv) {	// pre-scaler
 			chip->pscnt = 0;
 			chip->fmcnt++;
@@ -477,6 +521,7 @@ void ym2203_sync(aymChip* chip, int ns) {
 					ym2203_cheg_tick(&chip->chanFM[0], chip->eg_cnt);
 					ym2203_cheg_tick(&chip->chanFM[1], chip->eg_cnt);
 					ym2203_cheg_tick(&chip->chanFM[2], chip->eg_cnt);
+#if !TIMER_NEW
 					if (chip->eg_cnt & 1) {				// /2: each 6 fm ticks, update timerA (6 * 12 = 72 psticks)
 						if (chip->reg[0x27] & 1) {		// running
 							chip->ta_cnt--;
@@ -485,13 +530,14 @@ void ym2203_sync(aymChip* chip, int ns) {
 								if (chip->reg[0x27] & 4) {	// irq enabled
 									// irq
 									chip->reg[0xff] |= 2;
+									chip->xirq(IRQ_SND_TIMER, chip->xptr);
 									// switch ch3 op keys
-									if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state
-										ym2203_op_key(&chip->chanFM[2].op[0], 1);
-										ym2203_op_key(&chip->chanFM[2].op[1], 1);
-										ym2203_op_key(&chip->chanFM[2].op[2], 1);
-										ym2203_op_key(&chip->chanFM[2].op[3], 1);
-									}
+								}
+								if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state (even if int disabled)
+									ym2203_op_key(&chip->chanFM[2].op[0], 1);
+									ym2203_op_key(&chip->chanFM[2].op[1], 1);
+									ym2203_op_key(&chip->chanFM[2].op[2], 1);
+									ym2203_op_key(&chip->chanFM[2].op[3], 1);
 								}
 							}
 						}
@@ -503,11 +549,13 @@ void ym2203_sync(aymChip* chip, int ns) {
 								chip->tb_cnt = (256 - chip->reg[0x26]);
 								if (chip->reg[0x27] & 8) {	// irq enabled
 									// irq
+									chip->xirq(IRQ_SND_TIMER, chip->xptr);
 									chip->reg[0xff] |= 1;
 								}
 							}
 						}
 					}
+#endif
 				}
 			}
 		}
@@ -531,8 +579,13 @@ sndPair ym2203_vol(aymChip* chip) {
 
 int ym2203_rd(aymChip* chip, int adr) {
 	int res = -1;
-	if (chip->curReg < 0x10) {
-		res = ym_rd(chip, adr);
+	if (adr & 1) {
+		res = chip->reg[0xff] & 3;
+		if (chip->wait > 0) res |= 0x80;
+	} else {
+		if (chip->curReg < 0x10) {
+			res = ym_rd(chip, 1);
+		}
 	}
 	return res;
 }
@@ -659,8 +712,8 @@ void ym2203_wr(aymChip* chip, int adr, int val) {
 		} else if (chip->curReg < 0x30) {		// 20..2f
 			switch (chip->curReg) {
 				case 0x24:
-					// chip->ta_value = (chip->reg[0x24] << 2) | (chip->reg[0x25] & 3);
-					chip->ta_value = chip->reg[0x24] | ((chip->reg[0x25] & 3) << 8);
+					chip->ta_value = (chip->reg[0x24] << 2) | (chip->reg[0x25] & 3);
+					// chip->ta_value = chip->reg[0x24] | ((chip->reg[0x25] & 3) << 8);
 					break;
 				case 0x25:
 					break;
@@ -791,4 +844,6 @@ void ym2203_reset(aymChip* chip) {
 	ym2203_ch_reset(&chip->chanFM[0]);
 	ym2203_ch_reset(&chip->chanFM[1]);
 	ym2203_ch_reset(&chip->chanFM[2]);
+	chip->ta_tcnt = 0;
+	chip->tb_tcnt = 0;
 }

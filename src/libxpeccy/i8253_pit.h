@@ -39,13 +39,16 @@ typedef struct {
 	pitChan ch0;
 	pitChan ch1;
 	pitChan ch2;
-	int ns;			// sync: time couter for ticks. 1T = 838ns (~1.1933MHz)
+	int nspt;		// 1T = 838ns (~1.1933MHz)
+	int ns;			// sync: time couter for ticks
 	cbirq xirq;
 	void* xptr;
 } PIT;
 
 PIT* pit_create(cbirq, void*);
 void pit_destroy(PIT*);
+
+void pit_set_frq(PIT*, double);
 
 void pit_reset(PIT*);
 int pit_rd(PIT*, int);

@@ -384,7 +384,7 @@ Computer* compCreate() {
 	comp->sdc = sdcCreate();
 	comp->slot = sltCreate();
 // sound
-	comp->ts = tsCreate(TS_NONE,SND_AY,SND_NONE);
+	comp->ts = tsCreate(TS_NONE,SND_AY,SND_NONE,comp_irq,comp);
 	comp->gs = gsCreate();
 	comp->sdrv = sdrvCreate(SDRV_NONE);
 	comp->gbsnd = gbsCreate();
@@ -397,8 +397,8 @@ Computer* compCreate() {
 // ibm
 	comp->dma1 = dma_create(comp, 0);
 	comp->dma2 = dma_create(comp, 1);
-	comp->mpic = pic_create(1, comp_irq, comp);
-	comp->spic = pic_create(0, comp_irq, comp);
+	comp->mpic = pic_create(IRQ_MASTER_PIC, comp_irq, comp);
+	comp->spic = pic_create(IRQ_SLAVE_PIC, comp_irq, comp);
 	comp->pit = pit_create(comp_irq, comp);
 	comp->uart = uart_create(UART_DEFAULT, IRQ_COM1, comp_irq, comp);
 // pc9801;

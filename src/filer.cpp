@@ -74,6 +74,9 @@ static xFileTypeInfo ft_tab[] = {
 	{FL_BKRAWTAP, 0, NULL, "*", bkLoadToTape, NULL, "RAW file to BK tape"},
 	{FL_RAW, 0, NULL, "*", loadRaw, NULL, "RAW file to TRDOS disk"},			// * for all files; *.* for all files that have extension
 	{FL_98FDI, 1, ".fdi", "*.fdi", loadFDI98, NULL, "pc98xx FDI disk image"},
+	{FL_98FIM, 1, ".fim", "*.fim", loadFIM, NULL, "pc98xx FIM disk image"},
+	{FL_98DCU, 1, ".dcu", "*.dcu", loadDCU, NULL, "pc98xx DCU disk image"},
+	{FL_98DCP, 1, ".dcp", "*.dcp", loadDCU, NULL, "pc98xx DCU disk image"},
 //	{FL_98HDM, 0, NULL, "*.hdm", loadHDM, NULL, "pc98xx HDM disk image"},
 	{0, 0, NULL, NULL, NULL, NULL, NULL}
 };
@@ -91,10 +94,10 @@ static xFileTypeInfo ft_dum = {FL_NONE, 0, NULL, NULL, NULL, NULL, "Dummy entry"
 static xFileGroupInfo fg_tab[] = {
 	{FG_SNAPSHOT, ".sna", -1, "Snapshot", NULL, {FL_SNA, FL_Z80, FL_SPG, 0}},
 	{FG_TAPE, ".tap", 4, "Tape", NULL, {FL_TAP, FL_TZX, FL_WAV, 0}},
-	{FG_DISK_A, ".trd", 0,"Disk A", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_HOBETA, 0}},
-	{FG_DISK_B, ".trd", 1, "Disk B", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_HOBETA, 0}},
-	{FG_DISK_C, ".trd", 2, "Disk C", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_HOBETA, 0}},
-	{FG_DISK_D, ".trd", 3, "Disk D", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_HOBETA, 0}},
+	{FG_DISK_A, ".trd", 0,"Disk A", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_98FIM, FL_98DCU, FL_98DCP, FL_HOBETA, 0}},
+	{FG_DISK_B, ".trd", 1, "Disk B", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_98FIM, FL_98DCU, FL_98DCP, FL_HOBETA, 0}},
+	{FG_DISK_C, ".trd", 2, "Disk C", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_98FIM, FL_98DCU, FL_98DCP, FL_HOBETA, 0}},
+	{FG_DISK_D, ".trd", 3, "Disk D", NULL, {FL_SCL, FL_TRD, FL_TD0, FL_FDI, FL_UDI, FL_DSK, FL_IMA, FL_PCIMG, FL_98FIM, FL_98DCU, FL_98DCP, FL_HOBETA, 0}},
 	{FG_RAW, "", 0, "Raw file to disk", &ft_raw, {FL_RAW, 0}},
 	{FG_IF2_ROM, "", -1, "Cartrige image", &ft_sltraw, {FL_SLT_ROM, FL_SLT_BIN, 0}},
 	{FG_RZX, "", -1, "RZX playback", NULL, {FL_RZX, 0}},
@@ -108,7 +111,7 @@ static xFileGroupInfo fg_tab[] = {
 	{FG_BKTAPE, ".wav", -1, "BK tape", NULL, {FL_WAV, 0}},
 	{FG_BKRAW, "", -1, "BK raw file to tape", &ft_bktap,  {FL_BKRAWTAP, 0}},
 	{FG_PCDISK, "", 0, "FDD image", NULL, {FL_IMA, FL_PCIMG, 0}},
-	{FG_98DISK, "", 0, "98xx FDD image", NULL, {FL_98FDI, 0}},
+	{FG_98DISK, "", 0, "98xx FDD image", NULL, {FL_98FDI, FL_98FIM, FL_98DCU, FL_98DCP, 0}},
 	{FG_BKDISK, "", 0, "BK disk image", NULL, {FL_BKIMG, FL_BKBKD, FL_UDI, 0}},
 	{FG_RKSTAP, "", -1, "RKS to tape", &ft_rkstap, {FL_RKS, 0}},
 	{FG_RKSMEM, "", -1, "RKS to memory", NULL, {FL_RKS, 0}},
@@ -337,6 +340,8 @@ static xFilerError err_tab[] = {
 	{ERR_CAS_EOF, "CAS: unexpected end of file"},
 	{ERR_CAS_SIGN, "CAS: wrong block signature"},
 	{ERR_CAS_TYPE, "CAS: wrong block type"},
+	{ERR_FIM_SIGN, "FIM: wrong signature"},
+	{ERR_DCU_TYPE, "DCP/DCU: unsupported type"},
 	{ERR_OK, ""}
 };
 

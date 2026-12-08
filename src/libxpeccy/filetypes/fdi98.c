@@ -16,6 +16,8 @@ int loadFDI98(Computer* comp, const char* name, int drv) {
 		int hds = fgeti(file);		// heads
 		int trks = fgeti(file);		// tracks
 		// set hd/dd
+		flp_set_hd(flp, 1);
+/*
 		switch(type) {
 			case 0x90:
 			case 0x30:
@@ -25,6 +27,7 @@ int loadFDI98(Computer* comp, const char* name, int drv) {
 				flp_set_hd(flp, 0);
 				break;
 		}
+*/
 		fseek(file, dpos, SEEK_SET);
 		int trksz = ssz * spt;		// 1 track data size (bytes)
 		int tcnt = trks * 2;		// logical tracks on both sides. if image is single-side, every 2nd track is skipped

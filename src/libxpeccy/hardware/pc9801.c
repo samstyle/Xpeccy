@@ -10,6 +10,8 @@
 
 #include "../video/upd7220.h"
 
+#define regSND14 reg[47]
+#define regSND15 reg[48]
 #define regCol	reg[49]		// current color (16col mode)
 
 #define regKBDm reg[50]		// mode
@@ -22,6 +24,10 @@
 #define fntLN	reg[57]
 
 #define regHDDCtrl reg[60]
+
+#define regMDD	reg[61]		// 7fdd value (mouse)
+#define regMHz	reg[62]		// mouse int freq in Hz (15,30,60,120)
+
 // system ports
 #define portB	reg[65]
 #define portC	reg[66]
@@ -38,6 +44,7 @@
 #define flg16col flag[2]	// video: 16 colors mode
 #define flgA20	flag[3]		// A20 mask on
 #define flgRomIPL flag[4]	// 1:IPL(bios) on E8000..FFFFF, 0:ITF(bootloader)
+#define flgMIE	flag[5]		// mouse timer int enabled
 
 #include "../spectrum.h"
 
@@ -208,7 +215,7 @@ void pc98xx_mem_map(Computer* comp) {
 		memSetBank(comp->mem, 0xf0, MEM_ROM, 2, MEM_32K, pc98xx_bios_rd, NULL, comp);
 		memSetBank(comp->mem, 0xf8, MEM_ROM, 3, MEM_32K, pc98xx_bios_rd, NULL, comp);
 	} else {
-		memSetBank(comp->mem, 0xe8, MEM_ROM, 0, MEM_32K, pc98xx_bios_rd, NULL, comp);		// itf (32K) in every page
+		memSetBank(comp->mem, 0xe8, MEM_ROM, 0, MEM_32K, pc98xx_bios_rd, NULL, comp);		// itf (32K) in every page (check this)
 		memSetBank(comp->mem, 0xf0, MEM_ROM, 0, MEM_32K, pc98xx_bios_rd, NULL, comp);
 		memSetBank(comp->mem, 0xf8, MEM_ROM, 0, MEM_32K, pc98xx_bios_rd, NULL, comp);
 	}
@@ -224,6 +231,8 @@ void pc98xx_reset(Computer* comp) {
 	comp->flgVSync = 1;	// disabled
 	comp->flgA20 = 1;	// unmask A20
 	comp->flgRomIPL = 0;
+	comp->flgMIE = 0;
+	comp->mouse->ns = 0;
 	comp->regKBDs = 0;
 	comp->regBE = 0;
 	pc98xx_mem_map(comp);
@@ -237,13 +246,16 @@ void pc98xx_reset(Computer* comp) {
 	} else {
 		vid_upd_timings(comp->vid, 1000/15);
 	}
-	comp->vid->linedbl = !!(comp->portB & 8);	// CHECK:different for text/gfx modes?
+	//comp->vid->linedbl = !!(comp->portB & 8);	// CHECK:different for text/gfx modes?
+	comp->vid->linedbl = 0;
 	comp->vid->vga.cpl = (comp->DIPSW2 & 4) ? 40 : 80;
 	dma_reset(comp->dma1);
 	pit_reset(comp->pit);
 	pic_reset(comp->mpic);
 	pic_reset(comp->spic);
 	uart_reset(comp->uart);
+	tsReset(comp->ts);
+	comp->ts->r_stat = 0;
 	difReset(comp->dif);
 	if (!(comp->DIPSW3 & 1)) {
 		fdc_set_hd(comp->dif->fdc, !!(comp->DIPSW3 & 2));	// 0:DD, 1:HD
@@ -614,12 +626,12 @@ void pc98xx_gdc_wr(Computer* comp, int adr, int val) {
 }
 
 // upd52611 - crt controller for text mode
-// 70:0	wr	Line counter initial value (0)
-// 72:1	wr	Character bodyface line number (15)
-// 74:2	wr	Character Lines Number (15) - char height
-// 76:3	wr	Smooth Scroll Lines Count
-// 78:4	wr	Scroll Area Above Position Lines Number
-// 7a:5	wr	Scroll Area Lines Number
+// 70:0	wr	Line counter initial value (0)			PL
+// 72:1	wr	Character bodyface line number (15)		BL
+// 74:2	wr	Character Lines Number (15) - char height	CL
+// 76:3	wr	Smooth Scroll Lines Count			SSL
+// 78:4	wr	Scroll Area Above Position Lines Number		SUR
+// 7a:5	wr	Scroll Area Lines Number			SDR
 
 // 7c:6	wr	Fast Graphics Mode Register:
 //		b0..3: p0..3 disable
@@ -717,14 +729,14 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 			}
 			break;
 		case 6: if (comp->flg16col) {		// ac
-				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+				vid_set_red(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 6, col_conv(val));
 				vid_set_col(comp->vid, 2, col_conv(val >> 4));
 			}
 			break;
 		case 7: if (comp->flg16col) {		// ae
-				vid_set_red(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 4, col_conv(val));
 				vid_set_col(comp->vid, 0, col_conv(val >> 4));
@@ -802,7 +814,6 @@ int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 // 90/92/94
 int pc98xx_fdc_rd(Computer* comp, int adr) {
 	int res = -1;
-	//adr = pc98xx_fdc_adr(comp, adr, 0);
 	adr = (adr >> 1) & 3;
 	difIn(comp->dif, adr, &res, 0);
 //	printf("FDC1: %X: rd %.4X = %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, res);
@@ -811,7 +822,6 @@ int pc98xx_fdc_rd(Computer* comp, int adr) {
 
 void pc98xx_fdc_wr(Computer* comp, int adr, int val) {
 //	printf("FDC1: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
-	//adr = pc98xx_fdc_adr(comp, adr, 0);
 	adr = (adr >> 1) & 3;
 	difOut(comp->dif, adr, val, (comp->regBE & 4));
 }
@@ -819,7 +829,6 @@ void pc98xx_fdc_wr(Computer* comp, int adr, int val) {
 // c8/ca/cc
 int pc98xx_fdc2_rd(Computer* comp, int adr) {
 	int res = -1;
-//	adr = pc98xx_fdc_adr(comp, adr, 1);
 	adr = (adr >> 1) & 3;
 	difIn(comp->dif, adr, &res, 0);
 //	printf("FDC2: %X: rd %.4X = %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, res);
@@ -828,8 +837,6 @@ int pc98xx_fdc2_rd(Computer* comp, int adr) {
 
 void pc98xx_fdc2_wr(Computer* comp, int adr, int val) {
 //	printf("FDC2: %X: wr %.4X, %.2X\n", comp->cpu->oldpc + comp->cpu->cs.base, adr, val);
-//	if (((adr & 0x06) == 0x04) && (comp->regBE & 4)) val |= 8;	// force motor on if BE&4
-//	adr = pc98xx_fdc_adr(comp, adr, 1);
 	adr = (adr >> 1) & 3;
 	difOut(comp->dif, adr, val, 0);
 }
@@ -857,33 +864,6 @@ void pc98_dma_flp_tc(void* ptr) {
 	DiskIF* dif = ((Computer*)ptr)->dif;
 	difTerminal(dif);		// stop current command execution
 }
-
-/*
-// fdc2 dma transfer
-
-int pc98_dma_flp2_rd(void* ptr, int* f) {
-	DiskIF* dif = ((Computer*)ptr)->dif;
-	int res = -1;
-	*f = 0;
-	if (dif->fdc->dma && dif->fdc->irq && dif->fdc->drq && dif->fdc->dir) {		// dma,execution,data request, to cpu;
-		*f = difIn(dif, 5, &res, 0);
-	}
-	return res;
-}
-
-void pc98_dma_flp2_wr(int val, void* ptr, int* f) {
-	DiskIF* dif = ((Computer*)ptr)->dif;
-	*f = 0;
-	if (dif->fdc->dma && dif->fdc->irq && dif->fdc->drq && !dif->fdc->dir) {	// dma,execution,data request, from cpu;
-		*f = difOut(dif, 5, val, 0);
-	}
-}
-
-void pc98_dma_flp2_tc(void* ptr) {
-	DiskIF* dif = ((Computer*)ptr)->dif;
-	difTerminal(dif);
-}
-*/
 
 // 51,53,55,57 - 320KB FDD on 8255
 
@@ -940,26 +920,35 @@ int pc98xx_be_rd(Computer* comp, int adr) {
 //	b1:ro:sw1-5	rs232
 //	b2:ro:sw3-7	0:x86 cpu, 1:v20/30/40 cpu
 //	b3:ro:modsw	0:highres, 1:normal
-//	b4:rw:!int	enable mouse timer interrupt
-//	b5:rw:shl	shl:sxy - data input mode, portA md0..3 (b6:0x,1y, b7:0:low4bits,1:high4bits)
+//	b4:rw:!int	0:enable mouse timer interrupt
+//	b5:rw:shl	shl:sxy - data input mode, portA md0..3 (b6:0:x,1:y, b7:0:low4bits,1:high4bits)
 //	b6:rw:sxy
 //	b7:rw:hc	0->1:clear counter after next read
 // 7fdf wr:	1xxxxxxx: wr mode	rd:93?
 //		0xxxnnnd: wr flag (111:clear counter, 100:disable int)
 int pc98xx_mou_rd(Computer* comp, int adr) {
 	int res = 0;
+	int v;
 	switch((adr >> 1) & 3) {
-		case 0: res = 0;
+		case 0: res = 0xa0;				// 7fd9
+			if (comp->mouse->lmb) res ^= 0x80;
+			if (comp->mouse->rmb) res ^= 0x20;
+			v = (comp->regMDD & 0x40) ? comp->mouse->ypos : comp->mouse->xpos;
+			if (comp->regMDD & 0x20) v >>= 4;
+			res |= (v & 0x0f);
 			break;
-		case 1:
+		case 1:						// 7fdb
+			if (comp->DIPSW3 & 0x40) res |= 0x40;
+			// b6: cpu speed
 			break;
-		case 2:
+		case 2:						// 7fdd
 			if (comp->DIPSW1 & 0x10) res |= 1;
 			if (comp->DIPSW1 & 0x20) res |= 2;
 			if (comp->DIPSW3 & 0x80) res |= 4;
 			res |= 8;	// normal mode
+			res |= comp->regMDD & 0xf0;
 			break;
-		case 3:
+		case 3:						// 7fdf (w/o)
 			break;
 		default:
 			break;
@@ -968,7 +957,27 @@ int pc98xx_mou_rd(Computer* comp, int adr) {
 }
 
 void pc98xx_mou_wr(Computer* comp, int adr, int val) {
-
+	switch((adr >> 1) & 3) {				// 7fdd
+		case 2:
+			if ((val & 0x80) && !(comp->regMDD & 0x80)) {		// HC 0->1
+				comp->mouse->xpos = 0;
+				comp->mouse->ypos = 0;
+			}
+			comp->regMDD = val;
+			comp->flgMIE = !(val & 0x10);
+			break;
+		case 3:						// 7fdf
+			if (val & 0x80) {
+				// set 8255 mode
+			} else if ((val & 0x0e) == 0x08) {	// xxxx100v	v:1-disable int,0-enable
+				comp->flgMIE = !(val & 1);
+			} else if ((val & 0x0e) == 0x0e) {	// xxxx111v	v:1-clear counter
+				if (val & 1) {
+					// clear counter
+				}
+			}
+			break;
+	}
 }
 
 // bff9/b/d/f: mouse interrupt timer
@@ -981,7 +990,12 @@ int pc98xx_mint_r(Computer* comp, int adr) {
 }
 
 void pc98xx_mint_w(Computer* comp, int adr, int val) {
-
+	switch (val & 3) {
+		case 0: comp->regMHz = 120; break;
+		case 1: comp->regMHz = 60; break;
+		case 2: comp->regMHz = 30; break;
+		case 3: comp->regMHz = 15; break;
+	}
 }
 
 // uPD8251 (uart) - rs232
@@ -1098,15 +1112,48 @@ int pc98xx_hdd_rd(Computer* comp, int adr) {
 }
 
 // fm sound (Yamaha 2203)
-// b1:ym2203 a0
-// in ts b14:port select
+// 188: reg.adr/status
+// 18a: data
+// ^^^ b1 is inverted ym2203 a0
+// in ts b14:port select (1:adr, 0:data)
+// reg0E: b0-up, b1-down, b2-left, b3-right, b4-butA, b5-butB -> joystick inputs
+//	b6-irst1, b7-irst0: ym2203 interrupt select
+// reg0F: ...
+
+int snd_ext_rd(int a, void* p) {
+	Computer* comp = p;
+	int r = 0xff;
+	if (!(a & 1)) {
+		// reg 0E
+		// c0 - slave.int4
+		// 80 - slave.int2 (busy, fdc)
+		// 40 - slave.int5
+		// 00 - master.int2 (busy, vsync)
+		r = 0xc0;
+		if (comp->joy->state & XJ_UP) r |= 1;
+		if (comp->joy->state & XJ_DOWN) r |= 2;
+		if (comp->joy->state & XJ_LEFT) r |= 4;
+		if (comp->joy->state & XJ_RIGHT) r |= 8;
+		if (comp->joy->state & XJ_FIRE) r |= 16;
+		if (comp->joy->state & XJ_BUT2) r |= 32;
+		r ^= 0x3f;	// inverted (0:on, 1:off)
+	}
+	return r;
+}
+
+void snd_ext_wr(int a, int d, void* p) {
+	Computer* comp = p;
+	if (a & 1) {
+		comp->regSND15 = d;
+	}
+}
+
 void pc98xx_snd_wr(Computer* comp, int adr, int val) {
-	tsOut(comp->ts, adr << 13, val);
+	tsOut(comp->ts, (adr ^ 2) << 13, val);
 }
 
 int pc98xx_snd_rd(Computer* comp, int adr) {
-	// rd 188: flags
-	return tsIn(comp->ts, adr << 13);
+	return tsIn(comp->ts, (adr ^ 2) << 13);
 }
 
 // cpu control
@@ -1256,6 +1303,8 @@ int pc98xx_ack(Computer* comp) {
 // printer: slave.irq0 (int 10h)
 // fdc (640KB): slave.irq2 (int 12h)
 // fdc (1MB): slave.irq3 (int 13h)
+// fm: slave.irq4 (int 14h)
+// mouse: slave.irq5 (normal mode, int 15h)
 // fpu: slave.irq6 (int 16h)
 // GND: slave.irq7
 // external devices: all others (master.3,5,6; slave.1,4,5)
@@ -1282,10 +1331,16 @@ void pc98xx_irq(Computer* comp, int id) {
 		case IRQ_KBD_ACK:		// kbd data is ready
 			uart_ready(comp->uart);
 			break;
+		case IRQ_KBD_LOCK: comp->keyb->lock = 1; comp->keyb->outbuf = 0; break;
+		case IRQ_KBD_UNLOCK: comp->keyb->lock = 0; break;
 		case IRQ_UART_0: pic_int(comp->mpic, 1); break;
 		case IRQ_FDC: pic_int(comp->spic, comp->dif->fdc->hd ? 3 : 2); break;
 		case IRQ_FDC_RD: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
 		case IRQ_FDC_WR: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
+		case IRQ_SND_TIMER:
+			// see regSND14 b7,6
+			pic_int(comp->spic, 4);		// slave.irq4 when (ym2203.reg0E & C0 == C0)
+			break;
 	}
 }
 
@@ -1295,12 +1350,21 @@ void pc98xx_sync(Computer* comp, int ns) {
 	uart_sync(comp->uart, ns);		// kbd
 	dma_sync(comp->dma1, ns);		// dma
 	tsSync(comp->ts, ns);			// ym2203
+	// mouse interrupt (if enabled)
+	if (comp->flgMIE) {
+		comp->mouse->ns -= ns;
+		if (comp->mouse->ns < 0) {
+			comp->mouse->ns += 1e9/60;		// TODO: bfdb b0,1 defines freq
+			pic_int(comp->spic, 5);			// slave.irq5, mouse int
+		}
+	}
 }
 
 // kbd uart: 19200bps = 2400Bps
 // dma0,3 : external?
 // dma1: timer
 // dma2: internal fdc
+// TODO: PIC speed is 1/2 for 5MHz cpu (~407 ns), 1/4 for 8 or 10MHz (500 or 407ns)
 void pc98xx_init(Computer* comp) {
 	// 8255, system ports
 	ppi_set_cb(comp->ppi, comp, pc98xx_ppia_rd, pc98xx_ppia_wr, pc98xx_ppib_rd, pc98xx_ppib_wr, pc98xx_ppic_rd, pc98xx_ppich_wr, pc98xx_ppic_rd, pc98xx_ppicl_wr);
@@ -1311,23 +1375,32 @@ void pc98xx_init(Computer* comp) {
 	uart_set_rate(comp->uart, 100);
 	uart_set_irq(comp->uart, IRQ_UART_0);
 	uart_set_dev(comp->uart, uart_kbd_rd, uart_kbd_wr, comp->keyb);
-	// keyboard
+	// keyboard/mouse
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
+	comp->regMHz = 60;
 	// fdc
 	comp->dif->fdc->upd = 1;
 	dif_align_flps(comp->dif, comp->dif->fdc, 0, 1, 2, 3);
+	flp_set_hd(comp->dif->flp[0], 1);
+	flp_set_hd(comp->dif->flp[1], 1);
+	flp_set_hd(comp->dif->flp[2], 1);
+	flp_set_hd(comp->dif->flp[3], 1);
+	// pit
+	pit_set_frq(comp->pit, 2.4576);
 	// dma
 	dma_set_cb(comp->dma1, pc98_dma_mrd, pc98_dma_mwr);					// mrd/mwr callbacks
 	dma_set_chan(comp->dma1, 2, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch2: 1mb fdc
 	dma_set_chan(comp->dma1, 3, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch3: 640kb fdc (same one)
+	// ym2203
+	chip_set_xdev(comp->ts->chipA, snd_ext_rd, snd_ext_wr, comp);		// reg 14/15 reads
 }
 
 sndPair pc98xx_vol(Computer* comp, sndVolume* vol) {
 	sndPair v;
 	// ym2203
 	v = tsGetVolume(comp->ts);
-	v.left = v.left * vol->ay / 100.0;
-	v.right = v.right * vol->ay / 100.0;
+	v.left = v.left * vol->ay / 50.0;
+	v.right = v.right * vol->ay / 50.0;
 	return v;
 }
 

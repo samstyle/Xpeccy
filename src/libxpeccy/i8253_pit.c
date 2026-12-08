@@ -13,14 +13,18 @@ PIT* pit_create(cbirq cb, void* p) {
 		memset(pit, 0, sizeof(PIT));
 		pit->xirq = cb;
 		pit->xptr = p;
+		pit_set_frq(pit, 1.1933);		// ibm 1.1933MHz
 		pit_reset(pit);
-
 	}
 	return pit;
 }
 
 void pit_destroy(PIT* pit) {
 	free(pit);
+}
+
+void pit_set_frq(PIT* pit, double f) {
+	pit->nspt = 1000.0 / f;
 }
 
 pitChan* pit_get_ch(PIT* pit, int n) {
@@ -316,10 +320,13 @@ int pit_ch_tick(pitChan* ch) {
 	return res;
 }
 
+// ~838ns, 1.1933MHz
+// ~500ns, 1.9968MHz (8MHz / 4)
+// ~407ns, 2.4556MHz (5MHz / 2 or 10MHz / 4)
 void pit_sync(PIT* pit, int ns) {
 	pit->ns -= ns;
 	while (pit->ns < 0) {
-		pit->ns += 838;		// 838ns, ~1.1933MHz
+		pit->ns += pit->nspt;
 		if (pit_ch_tick(&pit->ch0) & 2) {			// ch0 0->1
 			pit->xirq(IRQ_PIT_CH0, pit->xptr);
 		}

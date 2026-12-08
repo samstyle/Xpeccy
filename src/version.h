@@ -1,1 +1,1 @@
-#define VERSION 0.6.20261203
+#define VERSION 0.6.20261208

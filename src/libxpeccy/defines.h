@@ -52,6 +52,8 @@ enum {
 	IRQ_MOUSE_ACK,
 	IRQ_KBD_DATA,
 	IRQ_KBD_ACK,
+	IRQ_KBD_LOCK,
+	IRQ_KBD_UNLOCK,
 	IRQ_UART_0,
 	IRQ_RESET,
 	IRQ_PIT_CH0,
@@ -65,6 +67,7 @@ enum {
 	IRQ_TAP_1,
 	IRQ_TAP_BLK,
 	IRQ_RTC_TP,	// upd4990 tp
+	IRQ_SND_TIMER,	// ym2203 timer a/b overflow
 };
 
 typedef void(*cbirq)(int, void*);

@@ -42,6 +42,9 @@ enum {
 	FL_IMA,
 	FL_PCIMG,
 	FL_98FDI,
+	FL_98FIM,
+	FL_98DCU,
+	FL_98DCP,
 	FL_98HDM,
 	FL_98HDI
 };

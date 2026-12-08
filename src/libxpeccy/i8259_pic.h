@@ -16,7 +16,7 @@ enum {
 // send int only if bit irr=1,imr=0,isr=0
 
 typedef struct {
-	unsigned master:1;	// 1 on master pic, 0 on slave
+	//unsigned master:1;	// 1 on master pic, 0 on slave
 	unsigned rot:1;		// priority rotation on/off
 	unsigned smm:1;		// special mask mode
 	unsigned srd:1;		// special rd (ocw3 bit1 = 1)
@@ -32,6 +32,7 @@ typedef struct {
 	unsigned char icw1,icw2,icw3,icw4;
 
 	cbirq xirq;
+	int irqn;
 	void* xptr;
 } PIC;
 

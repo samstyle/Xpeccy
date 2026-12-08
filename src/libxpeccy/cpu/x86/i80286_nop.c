@@ -1897,9 +1897,7 @@ void i286_op9A(CPU* cpu) {
 // 9b: wait
 void i286_op9B(CPU* cpu) {
 	// wait for busy=0
-	if (cpu->regMSW & I286_FMP) {
-		x86_exception(cpu, I286_INT_NM, 0);		// int 7
-	} else if ((cpu->regMSW & I286_FTS) && (cpu->regMSW & I286_FMP)) {
+	if ((cpu->regMSW & I286_FTS) && (cpu->regMSW & I286_FMP)) {
 		x86_exception(cpu, I286_INT_NM, 0);		// int 7
 	} else if (cpu->regX87sr & 0x80) {
 		x86_exception(cpu, I286_INT_MF, 0);		// int 16

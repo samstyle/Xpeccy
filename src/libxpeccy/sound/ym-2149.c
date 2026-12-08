@@ -16,17 +16,17 @@ int ym_rd(aymChip* chip, int adr) {
 	if (adr & 1) {
 		switch(chip->curReg) {
 			case 14:
-				if (chip->reg[7] & 0x40) {
+				if (!(chip->reg[7] & 0x40)) {
 					//res = chip->reg[14];
-					res = chip->xrd ? chip->xrd(0, chip->xptr) : 0xff;
+					res = chip->xrd ? chip->xrd(0, chip->dptr) : 0xff;
 				} else {
 					res = 0x00;
 				}
 				break;
 			case 15:
-				if (chip->reg[7] & 0x80) {
+				if (!(chip->reg[7] & 0x80)) {
 					//res = chip->reg[15];
-					res = chip->xrd ? chip->xrd(1, chip->xptr) : 0xff;
+					res = chip->xrd ? chip->xrd(1, chip->dptr) : 0xff;
 				} else {
 					res = 0x00;
 				}

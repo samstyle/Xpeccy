@@ -227,6 +227,7 @@ void u8251_wr(UART* uart, int adr, int data) {
 			uart->lcr = data;
 			if (data & 0x40) uart->msr &= ~1;
 			// TODO: kbd.lock = !!(data & 0x20)
+			uart->xirq((data & 0x20) ? IRQ_KBD_LOCK : IRQ_KBD_UNLOCK, uart->xptr);
 			if (data & 0x10) uart->lsr &= ~(F_ERR_FE | F_ERR_OE | F_ERR_PE);
 		} else {		// mode
 			uart->mcr = data;

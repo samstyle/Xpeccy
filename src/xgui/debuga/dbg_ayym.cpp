@@ -6,7 +6,7 @@ xAYWidget::xAYWidget(QString i, QString t, QWidget* p):xDockWidget(i,t,p) {
 	QWidget* wid = new QWidget;
 	setWidget(wid);
 	ui.setupUi(wid);
-	hwList << HWG_ZX << HWG_MSX << HWG_ALF;
+	hwList << HWG_ZX << HWG_MSX << HWG_ALF << HWG_PC98XX;
 	setObjectName("AYWIDGET");
 
 	ui.cbChipSelect->addItem("Sound chip A", 0);
@@ -131,6 +131,12 @@ void xAYWidget::draw() {
 	ui.leFmOpEGAmp->setText(gethexword(op->eg.att));
 	ui.leFmOpPhase->setText(gethexint(op->pg.phase).right(5));
 	ui.leFmOpOut->setText(QString::number(op->out));	// signed
+	ui.leTimerAVal->setText(QString("%0 / %1").arg(gethexword(chp->ta_cnt)).arg(gethexword(chp->ta_value)));
+	ui.leTimerAOn->setText((chp->reg[0x27] & 1) ? "on" : "off");
+	ui.leTimerAInt->setText((chp->reg[0x27] & 4) ? "ie" : "");
+	ui.leTimerBVal->setText(QString("%0 / %1").arg(gethexword(chp->tb_cnt)).arg(gethexword(chp->reg[0x26])));
+	ui.leTimerBOn->setText((chp->reg[0x27] & 2) ? "on" : "off");
+	ui.leTimerBInt->setText((chp->reg[0x27] & 8) ? "ie" : "");
 
 	drawHBar(ui.labBeep, comp->beep->val, 256);
 }

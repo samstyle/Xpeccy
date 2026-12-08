@@ -61,18 +61,23 @@ void chip_set_type(aymChip* chip, int id) {
 }
 
 void chip_set_xdev(aymChip* chip, ayxrd rcb, ayxwr wcb, void* ptr) {
-	chip->xptr = ptr;
+	chip->dptr = ptr;
 	chip->xrd = rcb;
 	chip->xwr = wcb;
 }
 
-aymChip* aymCreate(int tp) {
+aymChip* aymCreate(int tp, ayxcb cb, void* p) {
 	aymChip* chip = (aymChip*)malloc(sizeof(aymChip));
-	memset(chip, 0x00, sizeof(aymChip));
-	chip_set_type(chip, tp); // aymSetType(ay,tp);
-	chip->stereo = AY_MONO;
-	chip->xrd = NULL;
-	chip->xwr = NULL;
+	if (chip) {
+		memset(chip, 0x00, sizeof(aymChip));
+		chip_set_type(chip, tp);
+		chip->stereo = AY_MONO;
+		chip->xrd = NULL;
+		chip->xwr = NULL;
+		chip->dptr = NULL;
+		chip->xirq = cb;
+		chip->xptr = p;
+	}
 	return chip;
 }
 
@@ -93,15 +98,15 @@ void aymResetChan(aymChan* ch) {
 
 // TurboSound
 
-TSound* tsCreate(int tp,int tpA,int tpB) {
+TSound* tsCreate(int tp, int tpA, int tpB, ayxcb cb, void* p) {
 	TSound* ts = (TSound*)malloc(sizeof(TSound));
 	if (ts) {
 		memset(ts, 0x00, sizeof(TSound));
 		ts->type = tp;
-		ts->chipA = aymCreate(tpA);
-		ts->chipB = aymCreate(tpB);
-		ts->chipC = aymCreate(SND_NONE);
-		ts->chipD = aymCreate(SND_NONE);
+		ts->chipA = aymCreate(tpA, cb, p);
+		ts->chipB = aymCreate(tpB, cb, p);
+		ts->chipC = aymCreate(SND_NONE, cb, p);
+		ts->chipD = aymCreate(SND_NONE, cb, p);
 		ts->mute_l = 0;
 		ts->mute_r = 0;
 	}
@@ -186,14 +191,14 @@ void tsLoadRom(TSound* ts, const char* path) {
 }
 
 // fffd (a14 = 1)	wr:reg.num	rd:reg.data
-// bffd (a14 = 0)	wr:reg.data	rd:FF
+// bffd (a14 = 0)	wr:reg.data	rd:FF (ym2203 status)
 
 int tsIn(TSound* ts, int port) {
 	int res = -1;
-	if (ts->r_stat) {			// read status
-		res = ts->curChip->reg[0xff] & 3;
-		if (ts->curChip->wait > 0) res |= 0x80;
-	} else {				// read registers
+	if (ts->r_stat) {				// read status
+		res = ts->curChip->reg[0xff] & 3;	// flagA,flagB
+		if (ts->curChip->wait > 0) res |= 0x80;	// busy
+	} else {					// read registers
 		res = ts->curChip->rd(ts->curChip, (port >> 14) & 1);
 	}
 	return res;
