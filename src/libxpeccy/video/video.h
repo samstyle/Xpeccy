@@ -101,8 +101,6 @@ extern int botSkip;
 void vid_dot_full(Video*, unsigned char);
 void vid_dot_half(Video*, unsigned char);
 
-//typedef int(*vcbmrd)(int, void*);
-//typedef void(*vcbmwr)(int, int, void*);
 typedef void(*cbvid)(Video*);
 typedef void(*vcbptr)(void*);
 
@@ -122,7 +120,6 @@ struct Video {
 	int intFRAME;		// aka INT
 	unsigned intLINE:1;	// for TSConf
 	unsigned intDMA:1;	// for TSConf
-//	unsigned noScreen:1;
 	unsigned debug:1;
 	unsigned upd:1;
 	unsigned tail:1;
@@ -203,7 +200,7 @@ struct Video {
 	// nes
 	unsigned ntsc:1;	// set if ntsc, prerender line is 1 dot shorter each other frame
 	unsigned ppu_vb:1;	// set at vbs line, reset at vbrline or reading reg2
-	unsigned greyscale:1;	// show in greyscale
+	unsigned greyscale:1;	// show in greyscale ('grayscale' property in options have higher priority)
 	int vadr;		// nes videomem access addr
 	int fadr;
 	unsigned short tadr;	// nes tmp vadr
@@ -249,7 +246,6 @@ struct Video {
 	int memMask;
 	int finex;
 	int finey;
-//	int lines;
 	int inth;		// interrupts
 	int intf;
 	int nt;
@@ -275,7 +271,6 @@ struct Video {
 	unsigned char bgline[0x200];		// bg (full 2 screens)
 	unsigned char spline[0x108];		// sprites (8 max)
 	unsigned char prline[0x108];		// sprites priority
-//	unsigned char sprImg[256 * 256];
 	void(*pset)(Video*,int,int,unsigned char);
 	unsigned char(*col)(Video*,int,int);
 
@@ -303,7 +298,6 @@ struct Video {
 		ePair(intLine, ilinh, ilinl);	// INT line
 		unsigned char cram[0x200];	// pal = colram?
 		unsigned char sfile[0x200];	// sprites = ram?
-//		int dmabytes;
 	} tsconf;
 	struct {
 		unsigned atrig:1;		// 3c0 flip-flop

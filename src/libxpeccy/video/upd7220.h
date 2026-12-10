@@ -29,12 +29,14 @@ enum {
 typedef struct {
 	unsigned off:1;		// don't display
 	unsigned master:1;	// is master
+	unsigned linedbl:1;
 	int mode;		// none/txt/grf/mix
 	x7220buf inbuf;		// command [0]=com, [1+]=params
 	x7220buf outbuf;	// answer
-	unsigned char par[16];	// parameter/window ram
+	unsigned char pram[16];	// parameter/window ram
 	int ead;
-	int pitch;
+	int cpl;		// active display words
+	int pitch;		// line size (words)
 	struct {
 		unsigned grf:1;
 		int n;

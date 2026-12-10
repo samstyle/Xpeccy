@@ -184,14 +184,14 @@ struct aymChip {
 	int sgdiv;		// divider for ssg
 	int divmode:2;		// 2bits
 	int ta_value;		// timerA initial value
-	int ta_cnt;		// timerA: 2 eg ticks
+	int ta_cnt;		// timerA: 72T
 	int ta_tcnt;
-	int tb_cnt;		// timerB: 32 eg ticks
+	int tb_cnt;		// timerB: 1152T
 	int tb_tcnt;
 
 	unsigned char curReg;
 	unsigned char reg[256];
-} ;
+};
 
 typedef struct {
 	unsigned mute_l:1;

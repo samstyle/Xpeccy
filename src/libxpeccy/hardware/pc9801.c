@@ -38,10 +38,14 @@
 #define DIPSW3	reg[73]
 // memswitches
 #define MEMSW(_n) reg[73+(_n)]	// 73-78, 6 switches
+// registers
+#define reg7En	reg[80]		// 0,1,2,3 - current number for 7E writing
+#define reg7C	reg[81]
+#define reg7E(_n) reg[82 + ((_n) & 3)]	// 82,83,84,85
 
 #define flgNMI	flag[0]
 #define flgVSync flag[1]	// VSync flip-flop: set @ vsync, reset on port 64 write. 0 means vsync interrupt allowed
-#define flg16col flag[2]	// video: 16 colors mode
+//#define flg16col flag[2]	// video: 16 colors mode
 #define flgA20	flag[3]		// A20 mask on
 #define flgRomIPL flag[4]	// 1:IPL(bios) on E8000..FFFFF, 0:ITF(bootloader)
 #define flgMIE	flag[5]		// mouse timer int enabled
@@ -64,25 +68,41 @@ void pc98xx_ram_wr(int adr, int val, void* p) {
 int pc98xx_vid_rd(int adr, void* p) {
 	Computer* comp = (Computer*)p;
 	adr &= 0x1ffff;
-	int r = comp->vid->ram[adr] & 0xff;
-	switch (adr) {
-		case 0x03fe2:			// 48 <- ITF init values, if write is enabled by DIPSW2-4
-		case 0x03fe6:			// 05
-		case 0x03ff6:			// 00
-		case 0x03ffa:			// 00
-			printf("%X : rd SWx: %X = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, adr, r);
-			break;
-		case 0x03ff2:			// 01
-			r = 0x00;	// high 4 bits: boot device (0000:default - hd fdc, hdd, basic)
-			printf("%X : rd MSW5 = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, r);
-			break;
-		case 0x03fea:			// 03/04 (512K/640K)
-			r = 0x4c;	// b6:initial screen black, b3:x86, b0..2:640Kb
-			break;
-		case 0x03fee:			// 00/08 (sound rom present/absent)
-			r = 0x00;
-			if (comp->ts->rom.data != NULL) r |= 8;		// sound rom
-			break;
+	int r;
+	if (adr < 0x8000) {
+		r = comp->vid->ram[adr] & 0xff;
+		switch (adr) {
+			case 0x03fe2:			// 48 <- ITF init values, if write is enabled by DIPSW2-4
+			case 0x03fe6:			// 05
+			case 0x03ff6:			// 00
+			case 0x03ffa:			// 00
+				printf("%X : rd SWx: %X = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, adr, r);
+				break;
+			case 0x03ff2:			// 01
+				r = 0x00;	// high 4 bits: boot device (0000:default - hd fdc, hdd, basic)
+				printf("%X : rd MSW5 = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, r);
+				break;
+			case 0x03fea:			// 03/04 (512K/640K)
+				r = 0x0c;	// b6:initial screen black, b3:x86, b0..2:640Kb
+				break;
+			case 0x03fee:			// 00/08 (sound rom present/absent)
+				r = 0x00;
+				if (comp->ts->rom.data != NULL) r |= 8;		// sound rom
+				break;
+		}
+	} else if (comp->reg7C & 0x80) {	// cg mode
+		if (comp->reg7C & 0x40) {	// rmw - ignore reading
+			r = 0xff;
+		} else {
+			adr &= 0x7fff;		// lock in plane
+			r = 0;
+			if (!(comp->reg7C & 1) && (comp->vid->ram[0x8000 | adr] == comp->reg7E(0))) r |= 1;
+			if (!(comp->reg7C & 2) && (comp->vid->ram[0x10000 | adr] == comp->reg7E(1))) r |= 2;
+			if (!(comp->reg7C & 4) && (comp->vid->ram[0x18000 | adr] == comp->reg7E(2))) r |= 4;
+			if (!(comp->reg7C & 8) && (comp->vid->ram[0x20000 | adr] == comp->reg7E(3))) r |= 8;
+		}
+	} else {				// normal mode
+		r = comp->vid->ram[adr] & 0xff;
 	}
 	return r;
 }
@@ -90,17 +110,30 @@ int pc98xx_vid_rd(int adr, void* p) {
 void pc98xx_vid_wr(int adr, int val, void* p) {
 	Computer* comp = (Computer*)p;
 	adr &= 0x1ffff;
-	switch(adr) {
-		case 0x03fe2:
-		case 0x03fe6:
-		case 0x03fea:
-		case 0x03fee:
-		case 0x03ff2:
-		case 0x03ff6:
-			printf("wr SWx: %X,%.2X\n", adr, val);
-			break;
+	if (adr < 0x8000) {			// text vmem
+		comp->vid->ram[adr] = val;
+		switch(adr) {
+			case 0x03fe2:
+			case 0x03fe6:
+			case 0x03fea:
+			case 0x03fee:
+			case 0x03ff2:
+			case 0x03ff6:
+				printf("wr SWx: %X,%.2X\n", adr, val);
+				break;
+		}
+	} else if (comp->reg7C & 0x80) {	// special mode
+		int msk = (comp->reg7C & 0x40) ? val & 0xff : 0xff;	// mask for tile data
+		adr &= 0x7fff;					// lock in plane
+		for(int i = 0; i < 4; i++) {
+			if (!(comp->reg7C & (1 << i))) {
+				comp->vid->ram[0x8000 * (i + 1) + adr] &= ~msk;
+				comp->vid->ram[0x8000 * (i + 1) + adr] |= (comp->reg7E(i) & msk);
+			}
+		}
+	} else {
+		comp->vid->ram[adr] = val;
 	}
-	comp->vid->ram[adr] = val;
 }
 
 int pc98xx_vex_rd(int adr, void* p) {
@@ -241,14 +274,15 @@ void pc98xx_reset(Computer* comp) {
 	upd7220_reset(comp->vid, comp->vid->grf7220);
 	vid_set_mode(comp->vid, VID_PC98XX);
 	vid_set_resolution(comp->vid, 640, 400);
+	comp->vid->linedbl = 0;
 	if (comp->DIPSW1 & 1) {
 		vid_upd_timings(comp->vid, 1000/24);
 	} else {
 		vid_upd_timings(comp->vid, 1000/15);
 	}
 	//comp->vid->linedbl = !!(comp->portB & 8);	// CHECK:different for text/gfx modes?
-	comp->vid->linedbl = 0;
-	comp->vid->vga.cpl = (comp->DIPSW2 & 4) ? 40 : 80;
+	//comp->vid->linedbl = 0;
+	//comp->vid->vga.cpl = (comp->DIPSW2 & 4) ? 40 : 80;
 	dma_reset(comp->dma1);
 	pit_reset(comp->pit);
 	pic_reset(comp->mpic);
@@ -557,7 +591,7 @@ void pc98xx_kbd_wr(Computer* comp, int adr, int val) {
 //		000:atr4 (1:graph / 0:vertical line) : b4 of text attribute
 //		001:graph mode (1:mono / 0:color)
 //		010:column size (1:40 / 0:80 chars)
-//		011:font size (1:7x13 (400-line mode) / 0:6x8 (200-line mode))
+//		011:ank font select (1:16dots, 0:8dots)
 //		100:88 graph mode (1:200 lines / 0:crt lines)
 //		101:kanji access (1:dot mode / 0:code mode). dot mode: stop output chars, can read kanji data all time; code mode: display chars, allow kanji data access on VSync only
 //		110:static memory (1:enable / 0:disable)	allow writing to text area 3FE2~3FFE (A000: @normal mode, E000: @highres)
@@ -600,20 +634,22 @@ void pc98xx_gdc_wr(Computer* comp, int adr, int val) {
 		// 68: mode flip-flop 1
 		case 4: switch((val >> 1) & 7) {
 				case 0: break;						// atr sel
-				case 1: break;						// graphic mode (mono/color)
+				case 1: comp->vid->greyscale = val & 1; break;		// graphic mode (mono/color)
 				case 2: printf("40/80 chars: %i\n", val & 1);
 					comp->vid->vga.cpl = (val & 1) ? 40 : 80;
 					break;
-				case 3: break;						// font size
+				case 3: comp->vid->high = (val & 1);			// ank font size (0:8dots, 1:16dots)
+					printf("fontsel: %s\n", val & 1 ? "8x16" : "8x8");
+					break;
 				case 4: break;						// line count (200/crt)
-				case 5: break;						// kac mode
+				case 5: comp->vid->latch = val & 1; break;		// kac mode
 				case 6: break;						// nvmw permit
 				case 7: comp->vid->nogfx = !(val & 1); break;		// enable display
 			}
 			break;
 		// 6a: mode flip-flop 2
 		case 5: switch ((val >> 1) & 0x7f) {
-				case 0: comp->flg16col = val & 1; break;	// color mode. 1:16col, 0:8col
+				case 0: comp->vid->vbuf = (val & 1) ? 0x0f : 0x07; break;	// color mask. 8/16col
 				case 2: break;					// grcg / ecg
 				// there are others [undocumented] flags on different pc98xx models
 			}
@@ -635,8 +671,12 @@ void pc98xx_gdc_wr(Computer* comp, int adr, int val) {
 
 // 7c:6	wr	Fast Graphics Mode Register:
 //		b0..3: p0..3 disable
-//		b6:rmw mode
-//		b7:cg mode
+//		b6:rmw mode if b7=1 (0:tdw/tcr; 1:rmw write, ignore read)
+//			tdw write - drop cpu data, take tile register for this plane;
+//			tcr read - return b0..3 set if plane data is equal tile register for this plane
+//			rmw write - vmem = (vmem & ~data) | (tile & data)	(vmem is video mem data, data is cpu data, tile is tile register for this plane)
+//		b7:cg mode (0:off, write data to selected plane; 1:on, see b6 to detect write mode)
+//		if cg=1, b0..3 is "plane disabled" bits for p0..3; if plane bit is 0, write operation works for this plane
 // 7e:7	wr	Tile Register 0-3
 
 int pc98xx_crt_rd(Computer* comp, int adr) {
@@ -660,20 +700,24 @@ void pc98xx_crt_wr(Computer* comp, int adr, int val) {
 	switch (adr) {
 		case 0: comp->vid->regCharBegin = val & 0xff; break; // 0
 		case 1: comp->vid->regCharEnd = val & 0xff; break; // 15
-		case 2: comp->vid->regCharHeight = val & 0xff; break; // 16
+		case 2: comp->vid->regCharHeight = val & 0x1f; break; // 16
 		case 3: break;
 		case 4: break;
 		case 5: break;
-		case 6: break;
-		case 7: break;
+		case 6:	comp->reg7C = val & 0xff;
+			comp->reg7En = 0;
+			break;
+		case 7: comp->reg7E(comp->reg7En) = val & 0xff;	// 4 registers for 4 planes
+			comp->reg7En++;
+			break;
 	}
 }
 
 // uPD7220 - video(gra)
 // a0 rd:gdc status	wr:gdc par
 // a2 rd:gdc data	wr:gdc com
-// a4 wr:displaying access mode - b0:plane 1/0
-// a6 wr:drawing access mode - b0:plane 1/0
+// *a4 wr:displaying access mode
+// *a6 wr:drawing access mode - b0:plane 1/0
 
 // a8,aa,ac,ae: palette registers
 // 8bit mode: a8 - cols 3,7 (0bgr.0bgr), aa - cols 2,6, ac - cols 1,5, ae - cols 0,4
@@ -709,33 +753,33 @@ xColor col_conv(int val) {
 void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch(adr) {
-		case 0:
+		case 0:					// a0,a2
 		case 1: upd7220_wr(comp->vid, comp->vid->grf7220, adr, val); break;
-		case 2: break;
-		case 3: break;
+		case 2: break;				// a4
+		case 3: break;				// a6
 		// palette
-		case 4: if (comp->flg16col) {		// a8
+		case 4: if (comp->vid->vbuf & 8) {		// a8
 				comp->regCol = val & 15;
 			} else {
 				vid_set_col(comp->vid, 7, col_conv(val));
 				vid_set_col(comp->vid, 3, col_conv(val >> 4));
 			}
 			break;
-		case 5: if (comp->flg16col) {		// aa
+		case 5: if (comp->vid->vbuf & 8) {		// aa
 				vid_set_green(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 5, col_conv(val));
 				vid_set_col(comp->vid, 1, col_conv(val >> 4));
 			}
 			break;
-		case 6: if (comp->flg16col) {		// ac
+		case 6: if (comp->vid->vbuf & 8) {		// ac
 				vid_set_red(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 6, col_conv(val));
 				vid_set_col(comp->vid, 2, col_conv(val >> 4));
 			}
 			break;
-		case 7: if (comp->flg16col) {		// ae
+		case 7: if (comp->vid->vbuf & 8) {		// ae
 				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
 			} else {
 				vid_set_col(comp->vid, 4, col_conv(val));
@@ -746,23 +790,37 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 }
 
 // kanji font
-// A1	wr	symbol code 2nd byte
-// A3	wr	symbol code 1st byte
-// A5	wr	b0..4:line, b5:1=left byte,0=right byte
-// A7	--
-// A9	rd/wr	symbol data in position chosed by a1,a3,a5
-// AB	--
-// AD	--
-// AF	--
+// 0:A1	wr	symbol code 2nd byte
+// 1:A3	wr	symbol code 1st byte
+// 2:A5	wr	b0..4:line, b5:1=left byte,0=right byte
+// 3:A7	--
+// 4:A9	rd/wr	symbol data in position chosed by a1,a3,a5
+// 5:AB	--
+// 6:AD	--
+// 7:AF	--
 
 int pc98xx_fnt_rd(Computer* comp, int adr) {
 	int res = -1;
 	adr = (adr >> 1) & 7;
-	if (adr == 4) {
-		adr = (comp->fntSL << 5) | (comp->fntSH << 13);	// 32 bytes/char
-		adr |= ((comp->fntLN & 0x0f) << 1);		// rc4 is ignored, 16 lines only
-		if (!(comp->fntLN & 0x20)) adr++;
-		res = vid_fnt_rd(comp->vid, adr);
+	switch(adr) {
+		case 4:			// a9
+			if (comp->fntSH == 0x00) {							// ank
+				if (comp->vid->high) {
+					adr = 0x800 + ((comp->fntSL << 4) | (comp->fntSH << 12));	// 16 bytes/char
+					adr |= (comp->fntLN & 0x0f);
+				} else {
+					adr = ((comp->fntSL << 3) | (comp->fntSH << 11));		// 8 bytes/char
+					adr |= (comp->fntLN & 0x07);
+				}
+			} else {
+				adr = (comp->fntSH * 0x60) + comp->fntSL + 0x40;	// jis code -> index
+				adr = adr << 5;						// 32 bytes/char
+				adr |= (comp->fntLN & 0x0f);				// rc4 is ignored, 16 lines only
+				if (!(comp->fntLN & 0x20)) adr+=0x10;			// right side (jis chars stored as (16 byte left side, 16 byte right side)
+				if (!comp->vid->latch) adr += 0x1000;	// kac mode
+			}
+			res = vid_fnt_rd(comp->vid, adr);
+			break;
 	}
 	return res;
 }
@@ -770,14 +828,14 @@ int pc98xx_fnt_rd(Computer* comp, int adr) {
 void pc98xx_fnt_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch (adr) {
-		case 0: comp->fntSH = val & 0xff; break;
-		case 1: comp->fntSL = val & 0xff; break;
+		case 0: comp->fntSL = val & 0xff; break;
+		case 1: comp->fntSH = val & 0xff; break;
 		case 2: comp->fntLN = val & 0x3f; break;
 		case 4:
-			adr = (comp->fntSL << 5) | (comp->fntSH << 13);
-			adr |= ((comp->fntLN & 0x0f) << 1);
-			if (!(comp->fntLN & 0x20)) adr++;
-			vid_fnt_wr(comp->vid, adr, val);
+			//adr = (comp->fntSL << 5) | (comp->fntSH << 13);
+			//adr |= ((comp->fntLN & 0x0f) << 1);
+			//if (!(comp->fntLN & 0x20)) adr++;
+			//vid_fnt_wr(comp->vid, adr, val);
 			break;
 	}
 }
@@ -795,6 +853,7 @@ void pc98xx_fnt_wr(Computer* comp, int adr, int val) {
 // if sw1-3 = off(1), internal fdd is 1,2, external is 3,4
 // if sw1-3 = on(0), internal fdd is 3,4, external is 1,2
 
+/*
 // ext = 0 on 9x ports, 1 on Cx ports
 int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 	adr = (adr >> 1) & 3;
@@ -810,6 +869,7 @@ int pc98xx_fdc_adr(Computer* comp, int adr, int ext) {
 	}
 	return adr;
 }
+*/
 
 // 90/92/94
 int pc98xx_fdc_rd(Computer* comp, int adr) {
@@ -1203,7 +1263,7 @@ void pc98xx_43d_wr(Computer* comp, int adr, int val) {
 int pc98xx_dbg_rd(Computer* comp, int adr) {
 	printf("pc98xx: ird %X\n", adr);
 #if ISDEBUG
-	comp_irq(IRQ_PANIC, comp);
+//	comp_irq(IRQ_PANIC, comp);
 #endif
 	return 0x00;
 }
@@ -1211,7 +1271,7 @@ int pc98xx_dbg_rd(Computer* comp, int adr) {
 void pc98xx_dbg_wr(Computer* comp, int adr, int val) {
 	printf("pc98xx: iwr %X, %X\n", adr, val);
 #if ISDEBUG
-	comp_irq(IRQ_PANIC, comp);
+//	comp_irq(IRQ_PANIC, comp);
 #endif
 }
 
@@ -1364,7 +1424,7 @@ void pc98xx_sync(Computer* comp, int ns) {
 // dma0,3 : external?
 // dma1: timer
 // dma2: internal fdc
-// TODO: PIC speed is 1/2 for 5MHz cpu (~407 ns), 1/4 for 8 or 10MHz (500 or 407ns)
+// TODO: PIT speed is 1/2 for 5MHz cpu (~407 ns), 1/4 for 8 or 10MHz (500 or 407ns)
 void pc98xx_init(Computer* comp) {
 	// 8255, system ports
 	ppi_set_cb(comp->ppi, comp, pc98xx_ppia_rd, pc98xx_ppia_wr, pc98xx_ppib_rd, pc98xx_ppib_wr, pc98xx_ppic_rd, pc98xx_ppich_wr, pc98xx_ppic_rd, pc98xx_ppicl_wr);

@@ -444,8 +444,6 @@ void ym2203_fmchan_connect(fmChan* ch) {
 
 void ay_tick(aymChip*);
 
-#define TIMER_NEW	1
-
 // NOTE: chip->per is half-period
 void ym2203_sync(aymChip* chip, int ns) {
 	if (chip->per < 1) return;
@@ -460,53 +458,51 @@ void ym2203_sync(aymChip* chip, int ns) {
 		if (chip->pscnt & 1) {
 			ay_tick(chip);
 		}
-#if TIMER_NEW
-		// timer A,B have periods 72 and 1152 input ticks (before pre-scaler)
-		// looks like timers must be x3 faster (according videos on youtube)
-		// timer A
-		if (chip->reg[0x27] & 1) {
-			chip->ta_tcnt--;
-			if (chip->ta_tcnt <= 0) {
-				chip->ta_tcnt = 72/2;		// /2 cuz ticked by half-periods
-				chip->ta_cnt--;
-				if (chip->ta_cnt <= 0) {	// overflow
-					chip->ta_cnt = (1024 - chip->ta_value);
-					chip->reg[0xff] |= 2;
-					if (chip->reg[0x27] & 4) {	// irq enabled
-						// irq
-						chip->xirq(IRQ_SND_TIMER, chip->xptr);
-					}
-					// switch ch3 op keys
-					if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state (even if int disabled)
-						ym2203_op_key(&chip->chanFM[2].op[0], 1);
-						ym2203_op_key(&chip->chanFM[2].op[1], 1);
-						ym2203_op_key(&chip->chanFM[2].op[2], 1);
-						ym2203_op_key(&chip->chanFM[2].op[3], 1);
-					}
-				}
-			}
-		}
-		// timer B
-		if (chip->reg[0x27] & 2) {
-			chip->tb_tcnt--;
-			if (chip->tb_tcnt <= 0) {
-				chip->tb_tcnt = 1152/2;
-				chip->tb_cnt--;
-				if (chip->tb_cnt <= 0) {	// overflow
-					chip->tb_cnt = (256 - chip->reg[0x26]);
-					chip->reg[0xff] |= 1;
-					if (chip->reg[0x27] & 8) {	// irq enabled
-						// irq
-						chip->xirq(IRQ_SND_TIMER, chip->xptr);
-					}
-				}
-			}
-		}
-#endif
-		if (chip->pscnt >= chip->fmdiv) {	// pre-scaler
+		if (chip->pscnt >= 24) {	// 12T = 24 half-T
 			chip->pscnt = 0;
 			chip->fmcnt++;
-			if (chip->fmcnt >= 24) {
+			// timer A,B have periods 72 and 1152 input ticks (before pre-scaler)
+			// looks like timers must be x4 faster (according videos on youtube)
+			// timer A
+			if (chip->reg[0x27] & 1) {
+				chip->ta_tcnt--;
+				if (chip->ta_tcnt <= 0) {
+					chip->ta_tcnt = 6;		// 72=6*12T
+					chip->ta_cnt++;
+					if (chip->ta_cnt > 0x3ff) {	// overflow
+						chip->ta_cnt = chip->ta_value & 0x3ff;
+						chip->reg[0xff] |= 1;
+						if (chip->reg[0x27] & 4) {	// irq enabled
+							// irq
+							chip->xirq(IRQ_SND_TIMER, chip->xptr);
+						}
+						// switch ch3 op keys
+						if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state (even if int disabled)
+							ym2203_op_key(&chip->chanFM[2].op[0], 1);
+							ym2203_op_key(&chip->chanFM[2].op[1], 1);
+							ym2203_op_key(&chip->chanFM[2].op[2], 1);
+							ym2203_op_key(&chip->chanFM[2].op[3], 1);
+						}
+					}
+				}
+			}
+			// timer B
+			if (chip->reg[0x27] & 2) {
+				chip->tb_tcnt--;
+				if (chip->tb_tcnt <= 0) {
+					chip->tb_tcnt = 96;	// 1152=96*12
+					chip->tb_cnt++;
+					if (chip->tb_cnt > 0xff) {	// overflow
+						chip->tb_cnt = chip->reg[0x26] & 0xff;
+						chip->reg[0xff] |= 2;
+						if (chip->reg[0x27] & 8) {	// irq enabled
+							// irq
+							chip->xirq(IRQ_SND_TIMER, chip->xptr);
+						}
+					}
+				}
+			}
+			if (chip->fmcnt >= chip->fmdiv) {
 				chip->fmcnt = 0;
 				// update fm channels (op phase generators)
 				ym2203_fmchan_tick(&chip->chanFM[0]);
@@ -521,41 +517,6 @@ void ym2203_sync(aymChip* chip, int ns) {
 					ym2203_cheg_tick(&chip->chanFM[0], chip->eg_cnt);
 					ym2203_cheg_tick(&chip->chanFM[1], chip->eg_cnt);
 					ym2203_cheg_tick(&chip->chanFM[2], chip->eg_cnt);
-#if !TIMER_NEW
-					if (chip->eg_cnt & 1) {				// /2: each 6 fm ticks, update timerA (6 * 12 = 72 psticks)
-						if (chip->reg[0x27] & 1) {		// running
-							chip->ta_cnt--;
-							if (chip->ta_cnt <= 0) {	// overflow
-								chip->ta_cnt = (1024 - chip->ta_value);
-								if (chip->reg[0x27] & 4) {	// irq enabled
-									// irq
-									chip->reg[0xff] |= 2;
-									chip->xirq(IRQ_SND_TIMER, chip->xptr);
-									// switch ch3 op keys
-								}
-								if ((chip->reg[0x27] & 0xc0) == 0x40) {		// special mode, change keys state (even if int disabled)
-									ym2203_op_key(&chip->chanFM[2].op[0], 1);
-									ym2203_op_key(&chip->chanFM[2].op[1], 1);
-									ym2203_op_key(&chip->chanFM[2].op[2], 1);
-									ym2203_op_key(&chip->chanFM[2].op[3], 1);
-								}
-							}
-						}
-					}
-					if (!(chip->eg_cnt & 0x1f)) {			// /32: each 96 fm ticks update timerB (96 * 12 = 1152 psticks)
-						if (chip->reg[0x27] & 2) {		// running
-							chip->tb_cnt--;
-							if (chip->tb_cnt <= 0) {	// overflow
-								chip->tb_cnt = (256 - chip->reg[0x26]);
-								if (chip->reg[0x27] & 8) {	// irq enabled
-									// irq
-									chip->xirq(IRQ_SND_TIMER, chip->xptr);
-									chip->reg[0xff] |= 1;
-								}
-							}
-						}
-					}
-#endif
 				}
 			}
 		}
@@ -713,7 +674,6 @@ void ym2203_wr(aymChip* chip, int adr, int val) {
 			switch (chip->curReg) {
 				case 0x24:
 					chip->ta_value = (chip->reg[0x24] << 2) | (chip->reg[0x25] & 3);
-					// chip->ta_value = chip->reg[0x24] | ((chip->reg[0x25] & 3) << 8);
 					break;
 				case 0x25:
 					break;
