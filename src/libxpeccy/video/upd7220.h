@@ -37,6 +37,9 @@ typedef struct {
 	int ead;
 	int cpl;		// active display words
 	int pitch;		// line size (words)
+	int cl;		// char line (inside text line)
+	int ls;		// line height (in raster lines)
+	int lc;		// lines count (txt: inc every 16 raster lines, grf: inc every ls lines)
 	struct {
 		unsigned grf:1;
 		int n;

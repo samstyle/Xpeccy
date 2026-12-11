@@ -318,11 +318,14 @@ xSegPtr i286_cash_seg(CPU* cpu, unsigned short val) {
 	} else {
 		p.base = val << 4;
 		p.limit = 0xffff;
+		p.pl = 0;
 		p.pr = 1;
 		p.data = 1;
 		p.code = 1;
 		p.rd = 1;
 		p.wr = 1;
+		p.sys = 0;
+		p.ext = 0;
 	}
 	p.idx = val;
 	return p;

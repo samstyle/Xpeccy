@@ -65,10 +65,6 @@ void upd7220_reset(Video* vid, upd7220* upd) {
 	upd7220_reset_buf(&upd->outbuf);
 	upd->off = 1;
 	vid->high = 0;
-//	vid->flgShowCrs = 0;
-//	vid->regCharBegin = 0;
-//	vid->regCharEnd = 15;
-//	vid->regCharHeight = 16;
 	vid->nogfx = 0;
 }
 
@@ -124,7 +120,8 @@ void upd7220_res(Video* vid, upd7220* upd) {
 // p3:2-0	BRH
 // p3:7-3	cursor bottom line
 void upd7220_cchar(Video* vid, upd7220* upd) {
-	vid->regCharHeight = (upd->inbuf.data[1] & 0x1f) + 1; // printf("regCharHeight = %i\n", vid->regCharHeight);
+	//vid->regCharHeight = (upd->inbuf.data[1] & 0x1f) + 1; printf("regCharHeight = %i\n", vid->regCharHeight);
+	upd->ls = (upd->inbuf.data[1] & 0x1f) + 1;
 	vid->flgShowCrs = !!(upd->inbuf.data[1] & 0x80);
 	vid->regCrsStart = upd->inbuf.data[2] & 0x1f;
 	vid->flgCrsBlink = !(upd->inbuf.data[2] & 0x20);
@@ -382,18 +379,11 @@ void upd7220_wr(Video* vid, upd7220* upd, int adr, int val) {
 
 // mix image: line over linb
 void upd7220_dot(Video* vid) {
-#if 1
+#if 0
 	vid_dot_half(vid, vid->line[vid->ray.xs << 1]);
 	vid_dot_half(vid, vid->line[(vid->ray.xs << 1) | 1]);
 #else
-	int pos = vid->ray.xs << 1;
-	int c = vid->line[pos];
-	if (!c) c = vid->linb[pos];
-	vid_dot_half(vid, c);
-	pos++;
-	c = vid->line[pos];
-	if (!c) c = vid->linb[pos];
-	vid_dot_half(vid, c);
+	vid_dot_full(vid, vid->line[vid->ray.xs]);
 #endif
 }
 
@@ -429,116 +419,128 @@ void upd_set_zone(upd7220* upd, int n) {
 			break;
 	}
 	if (upd->zone.len == 0) upd->zone.len = 0x3ff;		// 0->max
-	upd->zone.sad <<= 1;	// words
 	upd->zone.lcnt = 0;
+	// leave SAD in words
+	upd->cl = 0;
+	upd->lc = 0;
 }
 
-// text mode
-// R-line inside char
-// H-half (jis b7)
-// ank 8x8: cadr = (chr << 3) + R
-// ank 8x8 with doubler (line height 0x10): cadr = (chr << 3) + R/2
-// ank 8x16: cadr = 0x800 + (chr << 4) + R
-// jis: k=((chr & 7f)<<8) | ((chr>>8) & 7f)
-// adr = k*0x20 + R*2 + H
-
-// text: regCharHeight * reg
 void upd_line(Video* vid, upd7220* upd, unsigned char* buf) {
 	int adr;
 	int i,j;
-	int pos = 0;	// pos in buffer (0x500 bytes)
-	int chr,cadr,cdat,atr;	// text symbol nr and attribute
-	int bc = 0;	// text bg/fg colors
-	int fc = 7;
+	int pos = 0;		// pos in buffer (0x500 bytes)
+	xreg16 chr;
+	int cadr,cdat,atr;	// text symbol nr and attribute
+	int fc = 7;		// foreground color
 	int pln0, pln1, pln2, pln3;	// data from planes
 	if (upd->inbuf.queue > 0) upd->inbuf.queue--;			// simulate inbuf flush
 	if (upd->off || vid->nogfx || (upd->mode == UPD7220_NONE)) {
 		// memset(buf, 0x00, 0x500);
 	} else if (upd->zone.grf) {	// gfx mode
-		adr = (upd->zone.sad + upd->zone.lcnt * upd->pitch);
-		for (i = 0; (i < upd->cpl * 2) && (i < 80); i++) {			// 80 bytes, 40 words, 640 dots
-			adr &= 0x7fff;				// lock in single plane
+		//adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;
+		// adr = (upd->zone.sad * 2 + upd->lc * upd->pitch);		// pitch here is 80 ?
+		adr = (upd->zone.sad + upd->lc * 40) * 2;
+		adr &= 0x7fff;				// lock in single plane
+		for (i = 0; i < 80; i++) {			// 80 bytes, 40 words, 640 dots
 			pln0 = vid->ram[0x8000 + adr];
 			pln1 = vid->ram[0x10000 + adr];
 			pln2 = vid->ram[0x18000 + adr];
 			pln3 = vid->ram[0x20000 + adr];
-			chr = 0x80;
+			chr.l = 0x80;
 			for (j = 0; j < 8; j++) {
 				fc = 0;
-				if (pln0 & chr) fc |= 1;
-				if (pln1 & chr) fc |= 2;
-				if (pln2 & chr) fc |= 4;
-				if (pln3 & chr) fc |= 8;
+				if (pln0 & chr.l) fc |= 1;
+				if (pln1 & chr.l) fc |= 2;
+				if (pln2 & chr.l) fc |= 4;
+				if (pln3 & chr.l) fc |= 8;
 				fc &= vid->vbuf;
 				buf[pos++] = fc;
-				buf[pos++] = fc;
-				chr >>= 1;
+				//buf[pos++] = fc;
+				chr.l >>= 1;
 			}
 			adr++;
 		}
+		upd->cl++;
+		if (upd->cl >= upd->ls) {
+			upd->cl = 0;
+			upd->lc++;
+		}
 	} else {			// txt mode
-		adr = (upd->zone.sad + vid->regLineNum * upd->pitch * 2) & 0x1fff;		// 160
+		adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;		// 160
+		adr &= 0x1fff;
 		// +0x0000 page0, +0x1000 page1
-		for(i = 0; (i < upd->cpl * 2) && (i < 80); i++) {
-			chr = (vid->ram[adr] & 0xff) | (vid->ram[adr + 1] << 8);		// ank/jis code
+		for(i = 0; i < 80; i++) {
+			chr.l = vid->ram[adr];		// ank/jis code
+			chr.h = vid->ram[adr + 1];
 			atr = (vid->ram[adr + 0x2000]); // | (vid->ram[adr + 0x2001] << 8);	// char attribute
 			fc = brg_to_grb[(atr >> 5) & 7];					// color
 
-			if (chr < 0x100) {		// ANK
+			if (chr.h) {		// jis
+				cadr = (chr.h & 0x7f) + (chr.l & 0x7f) * 0x60 + 0x40;	// jis -> index (msb-lsb order)
+				cadr = (cadr << 5) + (upd->cl & 0x0f);			// 16x16 jis chars
+				if (chr.h & 0x80) cadr += 0x10;				// right side
+			} else {		// ank
 				if (vid->high) {						// 8x16 chars
-					cadr = 0x800 + (chr << 4) + vid->regCharLine;
-				} else if (1 || (vid->regCharHeight > 14)) {				// 8x8 chars, double lines
-					cadr = (chr << 3) + (vid->regCharLine >> 1);
+					cadr = 0x800 + (chr.l << 4) + upd->cl;
+				} else if (1 || (vid->regCharHeight > 15)) {			// 8x8 chars, double lines (allways, cuz 8x25=200 lines max)
+					cadr = (chr.l << 3) + (upd->cl >> 1);
 				} else {							// 8x8 chars, normal lines
-					cadr = (chr << 3) + vid->regCharLine;
+					cadr = (chr.l << 3) + upd->cl;
 				}
-			} else {
-				cadr = ((chr >> 8) & 0x7f) + (chr & 0x7f) * 0x60 + 0x40;	// jis -> index (msb-lsb order)
-				cadr = (cadr << 5) + (vid->regCharLine & 0x0f);		// 16x16 jis chars
-				if (chr & 0x8000) cadr += 0x10;				// right side
 			}
-			cdat = vid_fnt_rd(vid, cadr); // | (vid_fnt_rd(vid, cadr | 1) & 0xff);
+			cdat = vid_fnt_rd(vid, cadr);
 
-			if (atr & 4) cdat ^= 0xff;			// inverse
-			if ((atr & 2) && vid->flash) cdat ^= 0xff;	// blink TODO:blink rate
-			if (vid->flgShowCrs && ((adr & 0x3fff) == (vid->txt7220->ead & 0x3fff))) {
+			if (vid->flgShowCrs && ((adr & 0x1ffe) == (vid->txt7220->ead * 2 & 0x1fff))) {			// ead in words
 				if ((vid->regCharLine >= vid->regCrsStart) && (vid->regCharLine < vid->regCrsEnd)) {
 					cdat = 0xff;
 				}
 			}
-			// TODO: atr.stroked
-			if (atr & 1) {					// char visible
+			if ((atr & 2) && vid->flash)		// blink is hiding glyph periodicly
+				cdat = 0x00;
+			if (!(atr & 1)) cdat = 0x00;		// secret bit hiding glyph. fg color still visible if reverse=1
+
+			if (atr & 4) {				// reverse: 1 - bgc=fc, fgc=0; 0 - bgc=transparent, fgc=fc
 				for (j = 0; j < 8; j++) {
-					cadr = (cdat & 0x80) ? fc : bc;
-					// TODO: lowres mode
+					cadr = (cdat & 0x80) ? 0 : fc;
 					buf[pos++] = cadr;
-					buf[pos++] = cadr;
+					//buf[pos++] = cadr;
 					if (upd->cpl == 40) {
 						buf[pos++] = cadr;
-						buf[pos++] = cadr;
+						//buf[pos++] = cadr;
 					}
 					cdat <<= 1;
 				}
-			} else {			// skip char
-				pos += (upd->cpl == 40) ? 32 : 16;
+			} else {
+				for (j = 0; j < 8; j++) {
+					if (cdat & 0x80) {
+						buf[pos++] = fc;
+						//buf[pos++] = fc;
+						if (upd->cpl == 40) {
+							buf[pos++] = fc;
+							//buf[pos++] = fc;
+						}
+					} else {
+						pos+=1;
+						if (upd->cpl == 40) pos+=1;
+					}
+					cdat <<= 1;
+				}
 			}
 			adr += 2;								// next char
 			// if (upd->cpl == 40) adr += 2;
 			adr &= 0x1fff;
 		}
-		vid->regCharLine++;
-		if (vid->regCharLine >= 16) {
-			vid->regCharLine = 0;
-			vid->regLineNum++;
+		upd->cl++;
+		if (upd->cl >= 16) { //vid->regCharHeight) {
+			upd->cl = 0;
+			upd->lc++;
 		}
 	}
 	if (!upd->linedbl || (vid->ray.ys & 1)) {
 		upd->zone.lcnt++;
-	}
-	if (upd->zone.lcnt > upd->zone.len) {
-		upd_set_zone(upd, upd->zone.n + 1);
-//		vid->regCharLine = 0;
-//		vid->regLineNum = 0;
+		if (upd->zone.lcnt >= upd->zone.len) {
+			upd_set_zone(upd, upd->zone.n + 1);
+		}
 	}
 }
 
@@ -546,19 +548,9 @@ void upd7220_line(Video* vid) {
 	memset(vid->line, 0x00, 0x500);
 	upd_line(vid, vid->grf7220, vid->line);
 	upd_line(vid, vid->txt7220, vid->line);		// draw txt over grf with transparency
-#if 0
-	for (int i = 0; i < 0x500; i++) {
-		if (!vid->line[i]) {
-			vid->line[i] = vid->linb[i];
-			vid->line[i] &= vid->vbuf;	// mask color (8/16)
-		}
-	}
-#endif
 }
 
 void upd7220_frame(Video* vid) {
-	vid->regLineNum = 0;		// char lines (usually height is 8 or 16px)
-	vid->regCharLine = 0;		// raster line inside char line
 	upd_set_zone(vid->txt7220, 0);
 	upd_set_zone(vid->grf7220, 0);
 }

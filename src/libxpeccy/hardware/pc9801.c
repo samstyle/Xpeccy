@@ -39,8 +39,8 @@
 // memswitches
 #define MEMSW(_n) reg[73+(_n)]	// 73-78, 6 switches
 // registers
-#define reg7En	reg[80]		// 0,1,2,3 - current number for 7E writing
-#define reg7C	reg[81]
+#define reg7C	reg[80]
+#define reg7En	reg[81]		// 0,1,2,3 - current number for 7E writing
 #define reg7E(_n) reg[82 + ((_n) & 3)]	// 82,83,84,85
 
 #define flgNMI	flag[0]
@@ -67,7 +67,8 @@ void pc98xx_ram_wr(int adr, int val, void* p) {
 // video
 int pc98xx_vid_rd(int adr, void* p) {
 	Computer* comp = (Computer*)p;
-	adr &= 0x1ffff;
+	adr %= (MEM_128K + MEM_32K);
+	//adr &= 0x1ffff;
 	int r;
 	if (adr < 0x8000) {
 		r = comp->vid->ram[adr] & 0xff;
@@ -83,7 +84,7 @@ int pc98xx_vid_rd(int adr, void* p) {
 				printf("%X : rd MSW5 = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, r);
 				break;
 			case 0x03fea:			// 03/04 (512K/640K)
-				r = 0x0c;	// b6:initial screen black, b3:x86, b0..2:640Kb
+				r = 0x4c;	// b6:initial screen black, b3:x86, b0..2:640Kb
 				break;
 			case 0x03fee:			// 00/08 (sound rom present/absent)
 				r = 0x00;
@@ -109,7 +110,8 @@ int pc98xx_vid_rd(int adr, void* p) {
 
 void pc98xx_vid_wr(int adr, int val, void* p) {
 	Computer* comp = (Computer*)p;
-	adr &= 0x1ffff;
+	adr %= (MEM_128K + MEM_32K);	// 32K of text vmem + 4x32K of gfx mem
+	unsigned char v;
 	if (adr < 0x8000) {			// text vmem
 		comp->vid->ram[adr] = val;
 		switch(adr) {
@@ -123,13 +125,17 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 				break;
 		}
 	} else if (comp->reg7C & 0x80) {	// special mode
-		int msk = (comp->reg7C & 0x40) ? val & 0xff : 0xff;	// mask for tile data
 		adr &= 0x7fff;					// lock in plane
-		for(int i = 0; i < 4; i++) {
-			if (!(comp->reg7C & (1 << i))) {
-				comp->vid->ram[0x8000 * (i + 1) + adr] &= ~msk;
-				comp->vid->ram[0x8000 * (i + 1) + adr] |= (comp->reg7E(i) & msk);
-			}
+		if (comp->reg7C & 0x40) {			// rmw
+			if (!(comp->reg7C & 1)) {v = comp->vid->ram[0x8000 + adr]; v &= ~val; v |= (comp->reg7E(0) & val); comp->vid->ram[0x8000 + adr] = v;}
+			if (!(comp->reg7C & 2)) {v = comp->vid->ram[0x10000 + adr]; v &= ~val; v |= (comp->reg7E(1) & val); comp->vid->ram[0x10000 + adr] = v;}
+			if (!(comp->reg7C & 4)) {v = comp->vid->ram[0x18000 + adr]; v &= ~val; v |= (comp->reg7E(2) & val); comp->vid->ram[0x18000 + adr] = v;}
+			if (!(comp->reg7C & 8)) {v = comp->vid->ram[0x20000 + adr]; v &= ~val; v |= (comp->reg7E(3) & val); comp->vid->ram[0x20000 + adr] = v;}
+		} else {					// tdw
+			if (!(comp->reg7C & 1)) comp->vid->ram[0x8000 + adr] = comp->reg7E(0);
+			if (!(comp->reg7C & 2)) comp->vid->ram[0x10000 + adr] = comp->reg7E(1);
+			if (!(comp->reg7C & 4)) comp->vid->ram[0x18000 + adr] = comp->reg7E(2);
+			if (!(comp->reg7C & 8)) comp->vid->ram[0x20000 + adr] = comp->reg7E(3);
 		}
 	} else {
 		comp->vid->ram[adr] = val;
@@ -137,20 +143,18 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 }
 
 int pc98xx_vex_rd(int adr, void* p) {
-	Computer* comp = p;
-	return comp->vid->ram[(adr & 0x7fff) + MEM_128K];
+	return pc98xx_vid_rd(MEM_128K + (adr & 0x7fff), p);
 }
 
 void pc98xx_vex_wr(int adr, int val, void* p) {
-	Computer* comp = p;
-	comp->vid->ram[(adr & 0x7fff) + MEM_128K] = val;
+	pc98xx_vid_wr(MEM_128K + (adr & 0x7fff), val, p);
 }
 
 // bios
 int pc98xx_bios_rd(int adr, void* p) {
 	Computer* comp = (Computer*)p;
 	adr = mem_get_phys_adr(comp->mem, adr);		// full rom address
-//	adr -= 0xe8000;			// rom size is 96K (rounded to 128K), without this e8000 will be at 8000 in rom
+//	adr -= 0xe8000;
 	return comp->mem->romData[adr & comp->mem->romMask];
 }
 
@@ -236,7 +240,7 @@ int pc98xx_snd_mrd(int adr, void* p) {
 // e8000-fffff - bios
 
 void pc98xx_mem_map(Computer* comp) {
-	memSetBank(comp->mem, 0x00, MEM_RAM, 0, MEM_1M, pc98xx_ram_rd, pc98xx_ram_wr, comp);	// ram (1M)
+	memSetBank(comp->mem, 0x00, MEM_RAM, 0, MEM_1M, pc98xx_ram_rd, pc98xx_ram_wr, comp);	// ram (1M, 640K enabled)
 	memSetBank(comp->mem, 0xa0, MEM_EXT, 0, MEM_128K, pc98xx_vid_rd, pc98xx_vid_wr, comp);	// video ram (128K)
 
 	memSetBank(comp->mem, 0xc0, MEM_EXT, 0, MEM_128K, NULL, NULL, comp);			// expand roms (128K), reserved
@@ -257,7 +261,7 @@ void pc98xx_mem_map(Computer* comp) {
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
 	comp->DIPSW2 = 0x23;	// b2:40cpl
-	comp->DIPSW3 = 0x23;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
+	comp->DIPSW3 = 0x22;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
 	comp->portC = 0xff;
@@ -280,9 +284,7 @@ void pc98xx_reset(Computer* comp) {
 	} else {
 		vid_upd_timings(comp->vid, 1000/15);
 	}
-	//comp->vid->linedbl = !!(comp->portB & 8);	// CHECK:different for text/gfx modes?
-	//comp->vid->linedbl = 0;
-	//comp->vid->vga.cpl = (comp->DIPSW2 & 4) ? 40 : 80;
+	fdc_set_hd(comp->dif->fdc, 0);
 	dma_reset(comp->dma1);
 	pit_reset(comp->pit);
 	pic_reset(comp->mpic);
@@ -700,7 +702,7 @@ void pc98xx_crt_wr(Computer* comp, int adr, int val) {
 	switch (adr) {
 		case 0: comp->vid->regCharBegin = val & 0xff; break; // 0
 		case 1: comp->vid->regCharEnd = val & 0xff; break; // 15
-		case 2: comp->vid->regCharHeight = val & 0x1f; break; // 16
+		case 2: break; // comp->vid->regCharHeight = val & 0xff; break; // 16
 		case 3: break;
 		case 4: break;
 		case 5: break;
@@ -993,7 +995,7 @@ int pc98xx_mou_rd(Computer* comp, int adr) {
 		case 0: res = 0xa0;				// 7fd9
 			if (comp->mouse->lmb) res ^= 0x80;
 			if (comp->mouse->rmb) res ^= 0x20;
-			v = (comp->regMDD & 0x40) ? comp->mouse->ypos : comp->mouse->xpos;
+			v = (comp->regMDD & 0x40) ? comp->mouse->ydelta : comp->mouse->xdelta;
 			if (comp->regMDD & 0x20) v >>= 4;
 			res |= (v & 0x0f);
 			break;

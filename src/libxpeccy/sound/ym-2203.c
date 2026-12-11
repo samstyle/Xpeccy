@@ -462,7 +462,6 @@ void ym2203_sync(aymChip* chip, int ns) {
 			chip->pscnt = 0;
 			chip->fmcnt++;
 			// timer A,B have periods 72 and 1152 input ticks (before pre-scaler)
-			// looks like timers must be x4 faster (according videos on youtube)
 			// timer A
 			if (chip->reg[0x27] & 1) {
 				chip->ta_tcnt--;
