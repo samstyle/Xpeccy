@@ -2716,8 +2716,8 @@ void i286_opF67(CPU* cpu) {		// idiv eb
 	if (cpu->ltw == 0) {
 		x86_exception(cpu, I286_INT_DE, 0);
 	} else {
-		// TODO: int0 if quo>0xff
-		if (cpu->regAX / cpu->ltw > 0xff) {	// cpu->ah >= cpu->ltw
+		cpu->tmpi = (signed short)cpu->regAX / (signed char)cpu->ltw;
+		if ((cpu->tmpi > 127) || (cpu->tmpi < -128)) {
 			x86_exception(cpu, I286_INT_DE, 0);
 		} else {
 			cpu->twrd = (signed short)cpu->regAX % (signed char)cpu->ltw;
@@ -2790,11 +2790,13 @@ void i286_opF77(CPU* cpu) {		// idiv ew
 	if (cpu->tmpw == 0) {
 		x86_exception(cpu, I286_INT_DE, 0);
 	} else {
-		if ((signed int)cpu->tmpi / (signed short)cpu->tmpw > 0xffff) {		// cpu->dx >= cpu->tmpw ?
+		cpu->tmpi = (cpu->regDX << 16) | cpu->regAX;
+		int res = (signed int)cpu->tmpi / (signed short)cpu->tmpw;
+		if ((res > 32767) || (res < -32768)) {
 			x86_exception(cpu, I286_INT_DE, 0);
 		} else {
 			cpu->tmpi = (cpu->regDX << 16) | cpu->regAX;
-			cpu->regAX = (signed int)cpu->tmpi / (signed short)cpu->tmpw;
+			cpu->regAX = res & 0xffff; // (signed int)cpu->tmpi / (signed short)cpu->tmpw;
 			cpu->regDX = (signed int)cpu->tmpi % (signed short)cpu->tmpw;
 		}
 	}

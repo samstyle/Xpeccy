@@ -206,6 +206,7 @@ void u8251_reset(UART* uart) {
 	uart->lsr = 0;
 	uart->lcr = 0;
 	uart->mcr = 0;
+	uart->lock = 1;
 }
 
 int u8251_rd(UART* uart, int adr) {
@@ -226,8 +227,9 @@ void u8251_wr(UART* uart, int adr, int data) {
 		if (uart->msr & 1) {	// command
 			uart->lcr = data;
 			if (data & 0x40) uart->msr &= ~1;
+			uart->lock = !!(data & 0x20);
 			// TODO: kbd.lock = !!(data & 0x20)
-			uart->xirq((data & 0x20) ? IRQ_KBD_LOCK : IRQ_KBD_UNLOCK, uart->xptr);
+			// uart->xirq((data & 0x20) ? IRQ_KBD_LOCK : IRQ_KBD_UNLOCK, uart->xptr);
 			if (data & 0x10) uart->lsr &= ~(F_ERR_FE | F_ERR_OE | F_ERR_PE);
 		} else {		// mode
 			uart->mcr = data;
@@ -250,6 +252,8 @@ void u8251_sync(UART* uart, int ns) {
 			if (uart->datar < 0) {					// no data from device
 				uart->ready = 0;
 				uart->nscnt = 0;
+			} else if (uart->lock) {
+				// do nothing
 			} else if (uart->drqr) {				// previous data didn't readed, overflow error
 				uart->lsr |= F_ERR_OE;
 			} else {
@@ -260,7 +264,7 @@ void u8251_sync(UART* uart, int ns) {
 	}
 }
 
-// default (simple sync, rd/wr direct to device)
+// default (simple sync, rd/wr direct to device, no locking)
 
 void uart_def_sync(UART* uart, int ns) {
 	if (uart->ready) {

@@ -123,7 +123,7 @@ struct Video {
 	unsigned debug:1;
 	unsigned upd:1;
 	unsigned tail:1;
-	unsigned cutscr:1;	// bk only: cut screen
+	unsigned cutscr:1;	// bk: cut screen
 	unsigned linedbl:1;	// lines doubler
 
 	unsigned hblank:1;	// HBlank signal
@@ -335,10 +335,11 @@ struct Video {
 	unsigned char sbank;			// screen offset (reg#18 b1..3)
 	unsigned char cbank;			// char data offset (reg#18 b4..7)
 	unsigned char colram[0x1000];		// vicII color ram
-
+// TODO: allocate mem only if need
 	unsigned char bios[MEM_64K];			// ega/vga bios
-	unsigned char ram[MEM_256K];			// video memory
-	unsigned char oam[MEM_256];			// nes/gb oam memory
+	unsigned char ram[MEM_256K];			// video memory (pc98xx: 2 gfx mem pages * 128K = 256K)
+	unsigned char oam[MEM_32K];			// nes/gb oam memory / 98xx text videomem (32K)
+// internal registers/flags
 	unsigned char reg[256];				// max 256 registers
 	bool flag[256];
 

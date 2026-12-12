@@ -996,6 +996,11 @@ void uReset(FDC* fdc) {
 	fdc->resCnt = 0;
 	fdc->resPos = 0;
 	fdc->seekend = 0;
+	for (int i = 0; i < 4; i++) {
+		fdc->srz[i] = 0x00;
+		fdc->pcn[i] = 0x00;
+	}
+	fdc->flp = fdc->flop[0];
 	// TODO:check this
 	fdc->intr = 0;		// ibm bios want interrupt after reset
 	uInt(fdc);

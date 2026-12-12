@@ -27,6 +27,8 @@
 
 #define regMDD	reg[61]		// 7fdd value (mouse)
 #define regMHz	reg[62]		// mouse int freq in Hz (15,30,60,120)
+#define regMDX	reg[63]
+#define regMDY	reg[64]
 
 // system ports
 #define portB	reg[65]
@@ -42,6 +44,7 @@
 #define reg7C	reg[80]
 #define reg7En	reg[81]		// 0,1,2,3 - current number for 7E writing
 #define reg7E(_n) reg[82 + ((_n) & 3)]	// 82,83,84,85
+#define regA6	reg[86]
 
 #define flgNMI	flag[0]
 #define flgVSync flag[1]	// VSync flip-flop: set @ vsync, reset on port 64 write. 0 means vsync interrupt allowed
@@ -65,13 +68,15 @@ void pc98xx_ram_wr(int adr, int val, void* p) {
 }
 
 // video
+// TODO:a4000..a4fff - CG window (kanji rom access)
+// a5000..a7fff is empty?
 int pc98xx_vid_rd(int adr, void* p) {
 	Computer* comp = (Computer*)p;
-	adr %= (MEM_128K + MEM_32K);
+	adr %= (MEM_128K + MEM_32K);	// 0-7fff text, 8000..27fff - gfx
 	//adr &= 0x1ffff;
 	int r;
-	if (adr < 0x8000) {
-		r = comp->vid->ram[adr] & 0xff;
+	if (adr < 0x8000) {			// text vram (vid->oam)
+		r = comp->vid->oam[adr] & 0xff;
 		switch (adr) {
 			case 0x03fe2:			// 48 <- ITF init values, if write is enabled by DIPSW2-4
 			case 0x03fe6:			// 05
@@ -84,7 +89,7 @@ int pc98xx_vid_rd(int adr, void* p) {
 				printf("%X : rd MSW5 = %.2X\n", comp->cpu->cs.base + comp->cpu->oldpc, r);
 				break;
 			case 0x03fea:			// 03/04 (512K/640K)
-				r = 0x4c;	// b6:initial screen black, b3:x86, b0..2:640Kb
+				r = 0x0c;	// b6:initial screen black, b3:x86, b0..2:640Kb
 				break;
 			case 0x03fee:			// 00/08 (sound rom present/absent)
 				r = 0x00;
@@ -95,14 +100,17 @@ int pc98xx_vid_rd(int adr, void* p) {
 		if (comp->reg7C & 0x40) {	// rmw - ignore reading
 			r = 0xff;
 		} else {
-			adr &= 0x7fff;		// lock in plane
+			adr &= 0x7fff;				// lock in plane
+			if (comp->regA6 & 1) adr |= MEM_128K;	// 2nd screen
 			r = 0;
-			if (!(comp->reg7C & 1) && (comp->vid->ram[0x8000 | adr] == comp->reg7E(0))) r |= 1;
-			if (!(comp->reg7C & 2) && (comp->vid->ram[0x10000 | adr] == comp->reg7E(1))) r |= 2;
-			if (!(comp->reg7C & 4) && (comp->vid->ram[0x18000 | adr] == comp->reg7E(2))) r |= 4;
-			if (!(comp->reg7C & 8) && (comp->vid->ram[0x20000 | adr] == comp->reg7E(3))) r |= 8;
+			if (!(comp->reg7C & 1) && (comp->vid->ram[adr + 0x8000] == comp->reg7E(0))) r |= 1;
+			if (!(comp->reg7C & 2) && (comp->vid->ram[adr + 0x10000] == comp->reg7E(1))) r |= 2;
+			if (!(comp->reg7C & 4) && (comp->vid->ram[adr + 0x18000] == comp->reg7E(2))) r |= 4;
+			if (!(comp->reg7C & 8) && (comp->vid->ram[adr] == comp->reg7E(3))) r |= 8;
 		}
-	} else {				// normal mode
+	} else {				// normal mode gfx mem read
+		adr &= (MEM_128K - 1);			// intens.plane is at vadr 0; color planes at 8000,10000,18000
+		if (comp->regA6 & 1) adr |= MEM_128K;	// select 2nd screen
 		r = comp->vid->ram[adr] & 0xff;
 	}
 	return r;
@@ -113,7 +121,7 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 	adr %= (MEM_128K + MEM_32K);	// 32K of text vmem + 4x32K of gfx mem
 	unsigned char v;
 	if (adr < 0x8000) {			// text vmem
-		comp->vid->ram[adr] = val;
+		comp->vid->oam[adr] = val;
 		switch(adr) {
 			case 0x03fe2:
 			case 0x03fe6:
@@ -126,23 +134,26 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 		}
 	} else if (comp->reg7C & 0x80) {	// special mode
 		adr &= 0x7fff;					// lock in plane
+		if (comp->regA6 & 1) adr |= MEM_128K;
 		if (comp->reg7C & 0x40) {			// rmw
-			if (!(comp->reg7C & 1)) {v = comp->vid->ram[0x8000 + adr]; v &= ~val; v |= (comp->reg7E(0) & val); comp->vid->ram[0x8000 + adr] = v;}
-			if (!(comp->reg7C & 2)) {v = comp->vid->ram[0x10000 + adr]; v &= ~val; v |= (comp->reg7E(1) & val); comp->vid->ram[0x10000 + adr] = v;}
-			if (!(comp->reg7C & 4)) {v = comp->vid->ram[0x18000 + adr]; v &= ~val; v |= (comp->reg7E(2) & val); comp->vid->ram[0x18000 + adr] = v;}
-			if (!(comp->reg7C & 8)) {v = comp->vid->ram[0x20000 + adr]; v &= ~val; v |= (comp->reg7E(3) & val); comp->vid->ram[0x20000 + adr] = v;}
+			if (!(comp->reg7C & 1)) {v = comp->vid->ram[adr + 0x8000]; v &= ~val; v |= (comp->reg7E(0) & val); comp->vid->ram[adr + 0x8000] = v;}
+			if (!(comp->reg7C & 2)) {v = comp->vid->ram[adr + 0x10000]; v &= ~val; v |= (comp->reg7E(1) & val); comp->vid->ram[adr + 0x10000] = v;}
+			if (!(comp->reg7C & 4)) {v = comp->vid->ram[adr + 0x18000]; v &= ~val; v |= (comp->reg7E(2) & val); comp->vid->ram[adr + 0x18000] = v;}
+			if (!(comp->reg7C & 8)) {v = comp->vid->ram[adr]; v &= ~val; v |= (comp->reg7E(3) & val); comp->vid->ram[adr] = v;}
 		} else {					// tdw
-			if (!(comp->reg7C & 1)) comp->vid->ram[0x8000 + adr] = comp->reg7E(0);
-			if (!(comp->reg7C & 2)) comp->vid->ram[0x10000 + adr] = comp->reg7E(1);
-			if (!(comp->reg7C & 4)) comp->vid->ram[0x18000 + adr] = comp->reg7E(2);
-			if (!(comp->reg7C & 8)) comp->vid->ram[0x20000 + adr] = comp->reg7E(3);
+			if (!(comp->reg7C & 1)) comp->vid->ram[adr + 0x8000] = comp->reg7E(0);
+			if (!(comp->reg7C & 2)) comp->vid->ram[adr + 0x10000] = comp->reg7E(1);
+			if (!(comp->reg7C & 4)) comp->vid->ram[adr + 0x18000] = comp->reg7E(2);
+			if (!(comp->reg7C & 8)) comp->vid->ram[adr] = comp->reg7E(3);
 		}
 	} else {
+		adr &= (MEM_128K - 1);
+		if (comp->regA6 & 1) adr |= MEM_128K;
 		comp->vid->ram[adr] = val;
 	}
 }
 
-int pc98xx_vex_rd(int adr, void* p) {
+int pc98xx_vex_rd(int adr, void* p) {			// intence plane (E0000 -> vram 0)
 	return pc98xx_vid_rd(MEM_128K + (adr & 0x7fff), p);
 }
 
@@ -273,6 +284,7 @@ void pc98xx_reset(Computer* comp) {
 	comp->regKBDs = 0;
 	comp->regBE = 0;
 	pc98xx_mem_map(comp);
+	comp->keyb->lock = 0;
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
 	upd7220_reset(comp->vid, comp->vid->txt7220);
 	upd7220_reset(comp->vid, comp->vid->grf7220);
@@ -284,7 +296,7 @@ void pc98xx_reset(Computer* comp) {
 	} else {
 		vid_upd_timings(comp->vid, 1000/15);
 	}
-	fdc_set_hd(comp->dif->fdc, 0);
+	fdc_set_hd(comp->dif->fdc, 1);
 	dma_reset(comp->dma1);
 	pit_reset(comp->pit);
 	pic_reset(comp->mpic);
@@ -507,8 +519,6 @@ void pc98_dma_mwr(int adr, int val, int w, void* ptr) {
 // b1 RTY:1:retry last symbol
 // b0 TXEN: comp->usart enabled
 
-#if 1
-
 int uart_kbd_rd(void* p) {
 	int res = kbd_rd((Keyboard*)p, 0);
 	return res;
@@ -526,44 +536,6 @@ void pc98xx_kbd_wr(Computer* comp, int adr, int data) {
 	uart_wr(comp->uart, adr >> 1, data);
 }
 
-#else
-
-#define F_ERR_FE	0x20
-#define F_ERR_OE	0x10
-#define F_ERR_PE	0x08
-#define F_RXRDY		0x02
-
-int pc98xx_kbd_rd(Computer* comp, int adr) {
-	int res = 0;
-	if (adr & 2) {	// 43:status
-		res = comp->regKBDs & (F_ERR_FE | F_ERR_OE | F_ERR_PE);
-		if (comp->keyb->outbuf & 0xff)
-			res |= F_RXRDY;	// data ready
-	} else {	// 41
-		res = xt_read(comp->keyb);	// FF if no code
-		comp->regKBDd = res;
-	}
-	return res;
-}
-
-void pc98xx_kbd_wr(Computer* comp, int adr, int val) {
-	if (adr & 2) {	// 43
-		if (!comp->flgKBDm) {		// 1st time after reset: write mode
-			comp->regKBDm = val;
-			comp->flgKBDm = 1;
-		} else {
-			// others: write command
-			comp->regKBDc = val;
-			if (val & 0x40) comp->regKBDm = 0;
-			comp->keyb->lock = !!(val & 0x20);
-			if (val & 0x10) comp->regKBDs &= ~(F_ERR_FE | F_ERR_OE | F_ERR_PE);
-		}
-	} else {
-		// no 41 wr?
-	}
-}
-
-#endif
 // uPD7220 - video(txt)
 // text GDC
 // == 60, 62 - upd7220 rd/wr
@@ -718,8 +690,8 @@ void pc98xx_crt_wr(Computer* comp, int adr, int val) {
 // uPD7220 - video(gra)
 // a0 rd:gdc status	wr:gdc par
 // a2 rd:gdc data	wr:gdc com
-// *a4 wr:displaying access mode
-// *a6 wr:drawing access mode - b0:plane 1/0
+// *a4 wr:select displaying plane (0,1)
+// *a6 wr:select writing plane (0,1)
 
 // a8,aa,ac,ae: palette registers
 // 8bit mode: a8 - cols 3,7 (0bgr.0bgr), aa - cols 2,6, ac - cols 1,5, ae - cols 0,4
@@ -732,10 +704,14 @@ int pc98xx_gra_rd(Computer* comp, int adr) {
 	int res = -1;
 	adr = (adr >> 1) & 7;
 	switch (adr) {
-		case 0:
+		case 0:		// a0,a2
 		case 1: res = upd7220_rd(comp->vid, comp->vid->grf7220, adr); break;
-		case 2: break;
-		case 3: break;
+		case 2:		// a4
+			res = comp->vid->vidPage;
+			break;
+		case 3:		// a6
+			res = comp->regA6;
+			break;
 		case 4: break;
 		case 5: break;
 		case 6: break;
@@ -757,8 +733,10 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 	switch(adr) {
 		case 0:					// a0,a2
 		case 1: upd7220_wr(comp->vid, comp->vid->grf7220, adr, val); break;
-		case 2: break;				// a4
-		case 3: break;				// a6
+		case 2:	comp->vid->vidPage = val;	// a4
+			break;
+		case 3:	comp->regA6 = val;		// a6
+			break;
 		// palette
 		case 4: if (comp->vid->vbuf & 8) {		// a8
 				comp->regCol = val & 15;
@@ -995,7 +973,7 @@ int pc98xx_mou_rd(Computer* comp, int adr) {
 		case 0: res = 0xa0;				// 7fd9
 			if (comp->mouse->lmb) res ^= 0x80;
 			if (comp->mouse->rmb) res ^= 0x20;
-			v = (comp->regMDD & 0x40) ? comp->mouse->ydelta : comp->mouse->xdelta;
+			v = (comp->regMDD & 0x40) ? comp->regMDY : comp->regMDX;
 			if (comp->regMDD & 0x20) v >>= 4;
 			res |= (v & 0x0f);
 			break;
@@ -1393,9 +1371,7 @@ void pc98xx_irq(Computer* comp, int id) {
 		case IRQ_KBD_ACK:		// kbd data is ready
 			uart_ready(comp->uart);
 			break;
-		case IRQ_KBD_LOCK: comp->keyb->lock = 1; comp->keyb->outbuf = 0; break;
-		case IRQ_KBD_UNLOCK: comp->keyb->lock = 0; break;
-		case IRQ_UART_0: pic_int(comp->mpic, 1); break;
+		case IRQ_UART_0: pic_int(comp->mpic, 1); break;			// kbd uart int
 		case IRQ_FDC: pic_int(comp->spic, comp->dif->fdc->hd ? 3 : 2); break;
 		case IRQ_FDC_RD: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
 		case IRQ_FDC_WR: dma_ch_transfer(&comp->dma1->ch[comp->dif->fdc->hd ? 2 : 3], comp->dma1->ptr); break;
@@ -1416,8 +1392,12 @@ void pc98xx_sync(Computer* comp, int ns) {
 	if (comp->flgMIE) {
 		comp->mouse->ns -= ns;
 		if (comp->mouse->ns < 0) {
-			comp->mouse->ns += 1e9/60;		// TODO: bfdb b0,1 defines freq
-			pic_int(comp->spic, 5);			// slave.irq5, mouse int
+			comp->mouse->ns += 1e9/comp->regMHz;		// TODO: bfdb b0,1 defines freq
+			comp->regMDX = comp->mouse->xdelta;
+			comp->regMDY = comp->mouse->ydelta;
+			comp->mouse->xdelta = 0;
+			comp->mouse->ydelta = 0;
+			pic_int(comp->spic, 5);				// slave.irq5, mouse int
 		}
 	}
 }
@@ -1439,7 +1419,7 @@ void pc98xx_init(Computer* comp) {
 	uart_set_dev(comp->uart, uart_kbd_rd, uart_kbd_wr, comp->keyb);
 	// keyboard/mouse
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
-	comp->regMHz = 60;
+	comp->regMHz = 15;
 	// fdc
 	comp->dif->fdc->upd = 1;
 	dif_align_flps(comp->dif, comp->dif->fdc, 0, 1, 2, 3);
@@ -1461,8 +1441,8 @@ sndPair pc98xx_vol(Computer* comp, sndVolume* vol) {
 	sndPair v;
 	// ym2203
 	v = tsGetVolume(comp->ts);
-	v.left = v.left * vol->ay / 50.0;
-	v.right = v.right * vol->ay / 50.0;
+	v.left = v.left * vol->ay / 100.0;
+	v.right = v.right * vol->ay / 100.0;
 	return v;
 }
 

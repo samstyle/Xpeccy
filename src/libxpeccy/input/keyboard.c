@@ -512,12 +512,16 @@ int xt_read(Keyboard* kbd) {
 // peka common
 
 unsigned long add_msb(unsigned long code, unsigned long bt) {
+#if 0
 	unsigned long msk = 0xff;
 	while (code & msk) {
 		bt <<= 8;
 		msk <<= 8;
 	}
 	code |= bt;
+#else
+	code = bt;
+#endif
 	return code;
 }
 
@@ -599,7 +603,7 @@ void kbd_nec_release(Keyboard* kbd, keyEntry* ent) {
 	kbd_ibm_release(kbd, ent, ent->necCode | 0x80);
 }
 
-void kbd_nec_write(Keyboard* kbd, int adr, int val) {
+void kbd_nec_wr(Keyboard* kbd, int adr, int val) {
 	if (kbd->com < 0) {
 		switch(val) {
 			case 0x95: kbd->com = val;  xt_ack(kbd, 0xfa); break;
@@ -912,7 +916,7 @@ xKbdCore kbdTypeTab[] = {
 	{KBD_PC_AT, KF_AUTORPT, kbd_ibm_res, kbd_ibm_rd, kbd_ibm_wr, kbd_at_press, kbd_at_release, xt_sync},
 	{KBD_PC_XT, KF_AUTORPT, kbd_ibm_res, kbd_ibm_rd, kbd_ibm_wr, kbd_xt_press, kbd_xt_release, xt_sync},
 	{KBD_PC_PS2, KF_AUTORPT, kbd_ibm_res, kbd_ibm_rd, kbd_ibm_wr, kbd_ps2_press, kbd_ps2_release, xt_sync},
-	{KBD_NEC98XX, KF_AUTORPT, NULL, kbd_ibm_rd, kbd_nec_write, kbd_nec_press, kbd_nec_release, xt_sync},
+	{KBD_NEC98XX, 0, NULL, kbd_ibm_rd, kbd_nec_wr, kbd_nec_press, kbd_nec_release, xt_sync},		// autorepeat off, there is glitches
 	{-1, 0, NULL, NULL, NULL, NULL, NULL}
 };
 

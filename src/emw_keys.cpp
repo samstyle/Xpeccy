@@ -61,6 +61,7 @@ int ev_to_keyid(QKeyEvent* ev, bool kgrab) {
 
 void MainWin::keyPressEvent(QKeyEvent* ev) {
 	int keyid;
+	int i;
 	keyEntry kent;
 	Computer* comp = conf.prof.cur->zx;
 //	qDebug() << ev->key();
@@ -81,6 +82,11 @@ void MainWin::keyPressEvent(QKeyEvent* ev) {
 			xkey_press(keyid);
 		}
 	} else {
+		// debugging stuff
+		if ((ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier) && (ev->key() == Qt::Key_D)) {
+			printf("7220txt pram:"); for(i = 0; i < 16; i++) {printf(" %.2X", comp->vid->txt7220->pram[i]);} printf(", mode %i\n", comp->vid->txt7220->mode);
+			printf("7220grf pram:"); for(i = 0; i < 16; i++) {printf(" %.2X", comp->vid->grf7220->pram[i]);} printf(", mode %i\n", comp->vid->grf7220->mode);
+		}
 //		qDebug() << ev->key();
 		keyid = ev_to_keyid(ev, false);
 		kent = getKeyEntry(keyid);

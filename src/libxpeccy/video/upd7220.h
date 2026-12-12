@@ -3,14 +3,14 @@
 #define	regCharHeight	reg[0]
 #define regCharBegin	reg[1]
 #define regCharEnd	reg[2]
-#define regCrsStart	reg[3]
-#define regCrsEnd	reg[4]
+//#define regCrsStart	reg[3]
+//#define regCrsEnd	reg[4]
 
-#define regCharLine	reg[5]	// 0 at frame start, inc every line, reset to 0 every regCharHeight lines
-#define regLineNum	reg[6]	// 0 at frame start, inc every regCharHeight lines
+//#define regCharLine	reg[5]	// 0 at frame start, inc every line, reset to 0 every regCharHeight lines
+//#define regLineNum	reg[6]	// 0 at frame start, inc every regCharHeight lines
 
-#define flgShowCrs	flag[0]
-#define flgCrsBlink	flag[1]
+//#define flgShowCrs	flag[0]
+//#define flgCrsBlink	flag[1]
 
 typedef struct {
 	unsigned char data[32];
@@ -34,14 +34,23 @@ typedef struct {
 	x7220buf inbuf;		// command [0]=com, [1+]=params
 	x7220buf outbuf;	// answer
 	unsigned char pram[16];	// parameter/window ram
-	int ead;
+//	int ead;
 	int cpl;		// active display words
 	int pitch;		// line size (words)
-	int cl;		// char line (inside text line)
-	int ls;		// line height (in raster lines)
-	int lc;		// lines count (txt: inc every 16 raster lines, grf: inc every ls lines)
+	int cl;			// char line (inside text line)
+	int ls;			// line height (in raster lines)
+	int lc;			// lines count (txt: inc every 16 raster lines, grf: inc every ls lines)
+	struct {
+		unsigned show:1;
+		unsigned blink:1;
+		int start;
+		int end;
+		int ead;
+	} crs;
 	struct {
 		unsigned grf:1;
+		unsigned slow:1;
+		unsigned fast:1;
 		int n;
 		int sad;
 		int len;

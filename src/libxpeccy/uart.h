@@ -25,6 +25,7 @@ struct UART {
 	unsigned drqr:1;	// byte from device is ready to be read
 	unsigned drqw:1;	// need byte to write to device
 	unsigned ready:1;	// device is ready to send byte (set on device signal, reset when all data is readed)
+	unsigned lock:1;	// get data from device and drop it out
 
 	int nsrate;	// data rate for device (ns for 1 byte)
 	int nscnt;
