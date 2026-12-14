@@ -46,7 +46,8 @@ enum {
 	FL_98DCU,
 	FL_98DCP,
 	FL_98HDM,
-	FL_98HDI
+	FL_98HDI,
+	FL_D88,
 };
 
 enum {
@@ -75,7 +76,8 @@ enum {
 	FG_RKSMEM,
 	FG_RKSTAP,
 	FG_PCDISK,
-	FG_98DISK
+	FG_98DISKA,
+	FG_98DISKB,
 };
 
 enum {

@@ -25,6 +25,7 @@ int seekADR(FDC*);	// from VG93: wait & read ADR mark in fdc->buf
 // wait until all args is done
 void uwargs(FDC* fdc) {
 	if (fdc->comCnt == 0) {
+		fdc->drq = 0;
 		fdc->irq = 1;		// enter exec phase (idle=0, irq=1)
 		fdc->pos++;
 	}

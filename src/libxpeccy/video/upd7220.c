@@ -490,7 +490,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 			// 0x4000..0x7fff - ?
 			adr &= 0x1fff;
 			for(i = 0; i < 80; i++) {
-				chr.l = vid->oam[adr];		// ank/jis code
+				chr.l = vid->oam[adr];		// ank/jis code (page,code)
 				chr.h = vid->oam[adr + 1];
 				atr = (vid->oam[adr | 0x2000]); // | (vid->ram[adr + 0x2001] << 8);	// char attribute
 				fc = brg_to_grb[(atr >> 5) & 7];					// color
@@ -499,7 +499,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					j = upd->cl;
 					cadr = (chr.h & 0x7f) + (chr.l & 0x7f) * 0x60 + 0x40;	// jis -> index (msb-lsb order)
 					cadr = (cadr << 5) + (upd->cl & 0x0f);			// 16x16 jis chars
-					if (chr.h & 0x80) cadr += 0x10;				// right side
+					if ((chr.l & 0x80) || (chr.h & 0x80)) cadr += 0x10;				// right side (meet both variants)
 				} else {		// ank
 					if (vid->high) {					// 8x16 chars
 						j = upd->cl;

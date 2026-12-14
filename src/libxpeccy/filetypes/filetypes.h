@@ -213,8 +213,6 @@ int loadUDI(Computer*,const char*,int);
 int saveUDI(Computer*,const char*,int);
 
 int loadFDI(Computer*,const char*,int);
-int loadFIM(Computer*,const char*,int);
-int loadDCU(Computer*,const char*,int);
 
 int loadDSK(Computer*,const char*,int);
 int saveDSK(Computer*,const char*,int);
@@ -227,6 +225,10 @@ int bkLoadToTape(Computer*,const char*,int);
 // pc98xx disk
 
 int loadFDI98(Computer*, const char*, int);
+int loadFIM(Computer*,const char*,int);
+int loadDCU(Computer*,const char*,int);
+int loadD88(Computer*, const char*, int);
+int loadHDM(Computer*, const char*, int);
 
 // cartridge
 

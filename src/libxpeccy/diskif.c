@@ -419,7 +419,10 @@ void difReset(DiskIF* dif) {
 
 void difSync(DiskIF* dif, int ns) {
 	dif->hw->sync(dif, ns);
-	flp_sync(dif->fdc->flp, ns);
+	flp_sync(dif->flp[0], ns);
+	flp_sync(dif->flp[1], ns);
+	flp_sync(dif->flp[2], ns);
+	flp_sync(dif->flp[3], ns);
 }
 
 int difOut(DiskIF* dif, int port, int val, int dos) {

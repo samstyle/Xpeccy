@@ -9,7 +9,7 @@
 
 static keyEntry keyMap[256];			// current keymap (init at start from keyMapInit[]
 
-//	{"keyname",xkeyid,"zxkeys","profiextkeys","msxkeys",{cpmcode,rowscan}(atm),ps2code(set3),atcode(set2),xtcode(set1),joybind}
+//	{"keyname",xkeyid,"zxkeys","profiextkeys","msxkeys",{cpmcode,rowscan}(atm),ps2code(set3),atcode(set2),xtcode(set1),neccode,joybind}
 static keyEntry keyMapInit[] = {
 	{"1",XKEY_1,{"1"},{0},{"1"},{'1',0x31},0x16,0x16,0x02,0x01,0},
 	{"2",XKEY_2,{"2"},{0},{"2"},{'2',0x32},0x1e,0x1e,0x03,0x02,0},

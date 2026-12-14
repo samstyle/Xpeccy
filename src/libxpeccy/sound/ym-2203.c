@@ -680,11 +680,13 @@ void ym2203_wr(aymChip* chip, int adr, int val) {
 					// reg[0x26] = tb_value;
 					break;
 				case 0x27:
-					if (val & 1) {chip->ta_cnt = chip->ta_value;}
-					if (val & 2) {chip->tb_cnt = chip->reg[0x26];}
+					adr = (chip->reg[0xfe] ^ val) & val;		// 1 if transition 0->1
+					if (adr & 1) {chip->ta_cnt = chip->ta_value;}
+					if (adr & 2) {chip->tb_cnt = chip->reg[0x26];}
 					if (val & 0x10) {chip->reg[0xff] &= ~2;}	// reset state of timerA
 					if (val & 0x20) {chip->reg[0xff] &= ~1;}	// reset state of timerB
 					ch_update_ch3_frq(chip);
+					chip->reg[0xfe] = chip->reg[0x27];
 					break;
 				case 0x28:
 					if ((val & 3) == 3) break;
