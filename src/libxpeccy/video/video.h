@@ -344,8 +344,8 @@ struct Video {
 	bool flag[256];
 
 	ulaPlus* ula;
-	upd7220* txt7220;
-	upd7220* grf7220;
+	upd7220* u7220a;
+	upd7220* u7220b;
 };
 
 Video* vidCreate(cbxrd, cbirq, void*);

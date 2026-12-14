@@ -34,10 +34,11 @@ typedef struct {
 	x7220buf inbuf;		// command [0]=com, [1+]=params
 	x7220buf outbuf;	// answer
 	unsigned char pram[16];	// parameter/window ram
-//	int ead;
-	int cpl;		// active display words
+	int dad;
+	int aw;			// active display words
 	int pitch;		// line size (words)
 	int cl;			// char line (inside text line)
+	int al;
 	int ls;			// line height (in raster lines)
 	int lc;			// lines count (txt: inc every 16 raster lines, grf: inc every ls lines)
 	struct {
@@ -46,6 +47,7 @@ typedef struct {
 		int start;
 		int end;
 		int ead;
+		int brate;
 	} crs;
 	struct {
 		unsigned grf:1;

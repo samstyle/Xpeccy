@@ -663,26 +663,28 @@ void uwrdat02(FDC* fdc) {
 // write data
 
 void uwrdat03(FDC* fdc) {
-	if (fdc->mr) {
+	if (fdc->mr) {					// terminal count occured: write 00 till end
 		flpWr(fdc->flp, fdc->side, 0x00);
 	} else {
 		if (fdc->drq) {				// still wait byte from cpu
-			fdc->sr1 |= F_SR1_OR;		// overrun. don't terminate command
+			if (fdc->dma) {
+				fdc->xirq(fdc->irqwn, fdc->xptr);	// request byte by dma (byte writed to data register, drq=0)
+				fdc->drq = 1;				// set drq to wait next byte
+			} else {
+				fdc->sr1 |= F_SR1_OR;		// overrun. don't terminate command
+			}
 		}
 		flpWr(fdc->flp, fdc->side, fdc->data);
 	}
 	flpNext(fdc->flp, fdc->side);
 	fdc->wait += fdc->bytedelay;
 	fdc->cnt--;
-	if (fdc->cnt < 1) {
+	if (fdc->cnt < 1) {		// data over, go next step
+		fdc->drq = 0;
 		fdc->pos++;
-	} else {
-		fdc->drq = 1;		// request next byte
-		if (fdc->dma) {
-			fdc->xirq(fdc->irqwn, fdc->xptr);
-		} else {
-			uInt(fdc);
-		}
+	} else if (!fdc->dma) {
+		fdc->drq = 1;		// request next byte (non-dma)
+		uInt(fdc);
 	}
 }
 

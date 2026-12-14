@@ -67,15 +67,23 @@ void pc98xx_ram_wr(int adr, int val, void* p) {
 		comp->mem->ramData[adr] = val & 0xff;
 }
 
+int get_kcg_ram_adr(int jh, int jl, int ln, int r) {
+	int adr = jl & 0x7f;				// 21-7e for page 76, a1-fe for page 77, max space is 8K with holes
+	if (jh == 0x57) adr += 0x80;
+	adr <<= 5;
+	adr += (ln & 0x0f);				// add line
+	if (r) adr += 0x10;	// right side
+	return adr;
+}
+
 // video
 // TODO:a4000..a4fff - CG window (kanji rom access)
 // a5000..a7fff is empty?
 int pc98xx_vid_rd(int adr, void* p) {
 	Computer* comp = (Computer*)p;
-	adr %= (MEM_128K + MEM_32K);	// 0-7fff text, 8000..27fff - gfx
-	//adr &= 0x1ffff;
+	adr %= (MEM_128K + MEM_32K);	// 20000-27fff text, 0..1ffff - gfx
 	int r;
-	if (adr < 0x8000) {			// text vram (vid->oam)
+	if (adr < 0x4000) {			// text vram (vid->oam)
 		r = comp->vid->oam[adr] & 0xff;
 		switch (adr) {
 			case 0x03fe2:			// 48 <- ITF init values, if write is enabled by DIPSW2-4
@@ -96,6 +104,23 @@ int pc98xx_vid_rd(int adr, void* p) {
 				if (comp->ts->rom.data != NULL) r |= 8;		// sound rom
 				break;
 		}
+	} else if (adr < 0x5000) {
+#if 1
+		if ((comp->fntSH == 0x56) || (comp->fntSH == 0x57)) {
+			if (comp->fntSL > 0x1f) {
+				adr = get_kcg_ram_adr(comp->fntSH, comp->fntSL, adr & 15, !(comp->fntLN & 0x20));
+				r = comp->vid->oam[MEM_16K + adr];
+			} else {
+				r = 0xff;
+			}
+		} else {
+			r = 0xff;
+		}
+#else
+		r = comp->vid->oam[adr];
+#endif
+	} else if (adr < 0x8000) {
+		r = 0xff;
 	} else if (comp->reg7C & 0x80) {	// cg mode
 		if (comp->reg7C & 0x40) {	// rmw - ignore reading
 			r = 0xff;
@@ -120,7 +145,7 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 	Computer* comp = (Computer*)p;
 	adr %= (MEM_128K + MEM_32K);	// 32K of text vmem + 4x32K of gfx mem
 	unsigned char v;
-	if (adr < 0x8000) {			// text vmem
+	if (adr < 0x4000) {			// text vmem
 		comp->vid->oam[adr] = val;
 		switch(adr) {
 			case 0x03fe2:
@@ -132,6 +157,20 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 				printf("wr SWx: %X,%.2X\n", adr, val);
 				break;
 		}
+	} else if (adr < 0x5000) {
+#if 1
+		// symbols in pages 56,57 (5620-567f, 5720-577f) stored in kcg-ram
+		if ((comp->fntSH == 0x56) || (comp->fntSH == 0x57)) {
+			if (comp->fntSL > 0x1f) {
+				adr = get_kcg_ram_adr(comp->fntSH, comp->fntSL, adr & 15, !(comp->fntLN & 0x20));
+				comp->vid->oam[MEM_16K + adr] = val;
+			}
+		}
+#else
+		comp->vid->oam[adr] = val;
+#endif
+	} else if (adr < 0x8000) {
+		// nothing
 	} else if (comp->reg7C & 0x80) {	// special mode
 		adr &= 0x7fff;					// lock in plane
 		if (comp->regA6 & 1) adr |= MEM_128K;
@@ -286,8 +325,8 @@ void pc98xx_reset(Computer* comp) {
 	pc98xx_mem_map(comp);
 	comp->keyb->lock = 0;
 	kbd_set_type(comp->keyb, KBD_NEC98XX);
-	upd7220_reset(comp->vid, comp->vid->txt7220);
-	upd7220_reset(comp->vid, comp->vid->grf7220);
+	upd7220_reset(comp->vid, comp->vid->u7220a);
+	upd7220_reset(comp->vid, comp->vid->u7220b);
 	vid_set_mode(comp->vid, VID_PC98XX);
 	vid_set_resolution(comp->vid, 640, 400);
 	comp->vid->linedbl = 0;
@@ -584,7 +623,7 @@ int pc98xx_gdc_rd(Computer* comp, int adr) {
 	adr = (adr >> 1) & 7;
 	switch (adr) {
 		case 0:
-		case 1: res = upd7220_rd(comp->vid, comp->vid->txt7220, adr); break;
+		case 1: res = upd7220_rd(comp->vid, comp->vid->u7220a, adr); break;
 		case 2: break;
 		case 3: break;
 		// 68: read
@@ -600,7 +639,7 @@ void pc98xx_gdc_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch(adr) {
 		case 0:
-		case 1: upd7220_wr(comp->vid, comp->vid->txt7220, adr, val); break;
+		case 1: upd7220_wr(comp->vid, comp->vid->u7220a, adr, val); break;
 		// 64: wr any value will reset vsync int flip-flop, int0A will occur @ next vsync start
 		case 2: comp->flgVSync = 0; break;
 		// 66: text mode picture brightness (?)
@@ -705,7 +744,7 @@ int pc98xx_gra_rd(Computer* comp, int adr) {
 	adr = (adr >> 1) & 7;
 	switch (adr) {
 		case 0:		// a0,a2
-		case 1: res = upd7220_rd(comp->vid, comp->vid->grf7220, adr); break;
+		case 1: res = upd7220_rd(comp->vid, comp->vid->u7220b, adr); break;
 		case 2:		// a4
 			res = comp->vid->vidPage;
 			break;
@@ -732,7 +771,7 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch(adr) {
 		case 0:					// a0,a2
-		case 1: upd7220_wr(comp->vid, comp->vid->grf7220, adr, val); break;
+		case 1: upd7220_wr(comp->vid, comp->vid->u7220b, adr, val); break;
 		case 2:	comp->vid->vidPage = val;	// a4
 			break;
 		case 3:	comp->regA6 = val;		// a6
@@ -792,14 +831,22 @@ int pc98xx_fnt_rd(Computer* comp, int adr) {
 					adr = ((comp->fntSL << 3) | (comp->fntSH << 11));		// 8 bytes/char
 					adr |= (comp->fntLN & 0x07);
 				}
+				res = vid_fnt_rd(comp->vid, adr);
+			} else if ((comp->fntSH == 0x56) || (comp->fntSH == 0x57)) {
+				if (comp->fntSL > 0x1f) {
+					adr = get_kcg_ram_adr(comp->fntSH, comp->fntSL, comp->fntLN & 15, !(comp->fntLN & 0x20));
+					res = comp->vid->oam[MEM_16K + adr];
+				} else {
+					res = 0xff;
+				}
 			} else {
 				adr = (comp->fntSH * 0x60) + comp->fntSL + 0x40;	// jis code -> index
 				adr = adr << 5;						// 32 bytes/char
 				adr |= (comp->fntLN & 0x0f);				// rc4 is ignored, 16 lines only
 				if (!(comp->fntLN & 0x20)) adr+=0x10;			// right side (jis chars stored as (16 byte left side, 16 byte right side)
-				if (!comp->vid->latch) adr += 0x1000;	// kac mode
+				if (!comp->vid->latch) adr += 0x1000;			// kac mode
+				res = vid_fnt_rd(comp->vid, adr);
 			}
-			res = vid_fnt_rd(comp->vid, adr);
 			break;
 	}
 	return res;
@@ -812,10 +859,12 @@ void pc98xx_fnt_wr(Computer* comp, int adr, int val) {
 		case 1: comp->fntSH = val & 0xff; break;
 		case 2: comp->fntLN = val & 0x3f; break;
 		case 4:
-			//adr = (comp->fntSL << 5) | (comp->fntSH << 13);
-			//adr |= ((comp->fntLN & 0x0f) << 1);
-			//if (!(comp->fntLN & 0x20)) adr++;
-			//vid_fnt_wr(comp->vid, adr, val);
+			if ((comp->fntSH == 0x56) && (comp->fntSH == 0x57)) {
+				if (comp->fntSL > 0x1f) {
+					adr = get_kcg_ram_adr(comp->fntSH, comp->fntSL, comp->fntLN & 15, !(comp->fntLN & 0x20));
+					comp->vid->oam[MEM_16K + adr] = val;
+				}
+			}
 			break;
 	}
 }
@@ -1458,6 +1507,7 @@ static vLayout pc98xxLay = {{720,412},{0,0},{80,12},{640,400},{0,0},1};		// chec
 
 xPortDsc pc98_ports[] = {
 	{0xbe, REG_BYTE, offsetof(Computer, regBE)},
+	{0x7c, REG_BYTE, offsetof(Computer, reg7C)},
 	{-1, 0, 0}
 };
 

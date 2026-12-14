@@ -59,9 +59,14 @@ int ev_to_keyid(QKeyEvent* ev, bool kgrab) {
 
 #if USE_HOST_KEYBOARD
 
+void print_7220_params(upd7220* upd, const char* name) {
+	int i;
+	printf("%s pram:", name); for(i = 0; i < 16; i++) {printf(" %.2X", upd->pram[i]);}
+	printf(", mode %i, aw %i, pitch %i, al %i, ls %i\n", upd->mode, upd->aw, upd->pitch, upd->al, upd->ls);
+}
+
 void MainWin::keyPressEvent(QKeyEvent* ev) {
 	int keyid;
-	int i;
 	keyEntry kent;
 	Computer* comp = conf.prof.cur->zx;
 //	qDebug() << ev->key();
@@ -84,8 +89,8 @@ void MainWin::keyPressEvent(QKeyEvent* ev) {
 	} else {
 		// debugging stuff
 		if ((ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier) && (ev->key() == Qt::Key_D)) {
-			printf("7220txt pram:"); for(i = 0; i < 16; i++) {printf(" %.2X", comp->vid->txt7220->pram[i]);} printf(", mode %i\n", comp->vid->txt7220->mode);
-			printf("7220grf pram:"); for(i = 0; i < 16; i++) {printf(" %.2X", comp->vid->grf7220->pram[i]);} printf(", mode %i\n", comp->vid->grf7220->mode);
+			print_7220_params(comp->vid->u7220a, "7220a");
+			print_7220_params(comp->vid->u7220b, "7220b");
 		}
 //		qDebug() << ev->key();
 		keyid = ev_to_keyid(ev, false);

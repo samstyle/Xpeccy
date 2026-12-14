@@ -94,19 +94,19 @@ void upd7220_master(Video* vid, upd7220* upd) {
 // b1..0,p8	LFH		^^, high 2 bits
 // b7..2,p8	VBP		Vertical back porch width
 
-// interlaced: show lines as 0-200-1-201-... (!)
 void upd7220_sync(Video* vid, upd7220* upd) {
 	upd->off = !(upd->inbuf.data[0] & 1);
-	upd->cpl = (upd->inbuf.data[2] + 2);	// active display rows
+	upd->aw = (upd->inbuf.data[2] + 2);	// active display rows
 	switch(upd->inbuf.data[1] & 0x22) {	// c,g flags
 		case 0x00: upd->mode = UPD7220_MIX; break;
 		case 0x02: upd->mode = UPD7220_GRAF; break;
 		case 0x20: upd->mode = UPD7220_TEXT; break;
 		case 0x22: upd->mode = UPD7220_NONE; break;	// illegal
 	}
-	int lf = (upd->inbuf.data[7] | (upd->inbuf.data[8] << 8)) & 0x3ff;
-	upd->linedbl = !(lf > 200);
-	printf("7220(mode %i) sync pars:", upd->mode); for (lf = 1; lf < 9; lf++) {printf(" %.2X", upd->inbuf.data[lf]);} printf("\n");
+	upd->al = (upd->inbuf.data[7] | (upd->inbuf.data[8] << 8)) & 0x3ff;
+	upd->linedbl = !(upd->al > 200);
+//	vid_set_resolution(vid, 640, upd->linedbl ? (upd->al << 1) : upd->al);
+	// printf("7220(mode %i) sync pars:", upd->mode); for (lf = 1; lf < 9; lf++) {printf(" %.2X", upd->inbuf.data[lf]);} printf("\n");
 }
 
 void upd7220_res(Video* vid, upd7220* upd) {
@@ -123,29 +123,28 @@ void upd7220_res(Video* vid, upd7220* upd) {
 // p3:2-0	BRH
 // p3:7-3	cursor bottom line
 void upd7220_cchar(Video* vid, upd7220* upd) {
-	//vid->regCharHeight = (upd->inbuf.data[1] & 0x1f) + 1; printf("regCharHeight = %i\n", vid->regCharHeight);
-	upd->ls = (upd->inbuf.data[1] & 0x1f) + 1;
-	upd->crs.show = !(upd->inbuf.data[1] & 0x80);
+	upd->ls = (upd->inbuf.data[1] & 0x1f) + 1;		// symbol line height-1
+	upd->crs.show = !!(upd->inbuf.data[1] & 0x80);
 	upd->crs.start = upd->inbuf.data[2] & 0x1f;
 	upd->crs.blink = !(upd->inbuf.data[2] & 0x20);
-	// TODO: blink rate
+	upd->crs.brate = ((upd->inbuf.data[2] >> 6) & 3) | ((upd->inbuf.data[3] & 7) << 2);
 	upd->crs.end = (upd->inbuf.data[3] >> 3) & 0x1f;
-	printf("7220 ls = %i\n", upd->ls);
-	printf("7220 crs show:%i start:%i end:%i\n", upd->crs.show, upd->crs.start, upd->crs.end);
+//	printf("7220 ls = %i\n", upd->ls);
+//	printf("7220 crs show:%i start:%i end:%i\n", upd->crs.show, upd->crs.start, upd->crs.end);
 }
 
 // com = 47	pitch
 // p1		words/line
 void upd7220_pitch(Video* vid, upd7220* upd) {
 	upd->pitch = upd->inbuf.data[1];
-	printf("7220 pitch = 0x%X\n", upd->pitch);
+//	printf("7220 pitch = 0x%X\n", upd->pitch);
 }
 
 // com = 46	zoom
 // p1:7-4	display zoom factor
 // p1:3-0	(zoom factor for graphics character writing and area filling)
 void upd7220_zoom(Video* vid, upd7220* upd) {
-	printf("7220 zoom par = %.2X\n", upd->inbuf.data[1]);
+//	printf("7220 zoom par = %.2X\n", upd->inbuf.data[1]);
 }
 
 // com = 7x	pram
@@ -437,6 +436,7 @@ void upd_set_zone(upd7220* upd, int n) {
 	// leave SAD in words
 	upd->cl = 0;
 	upd->lc = 0;
+	upd->dad = 0;
 }
 
 void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
@@ -452,18 +452,17 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 		// memset(buf, 0x00, 0x500);
 	} else if (upd->zone.grf) {	// gfx mode
 		if (on) {
-			int rlc = upd->lc;
-			if (upd->zone.slow) rlc >>= 1;
-			adr = (upd->zone.sad + rlc * upd->pitch) * 2;
-			if (upd->zone.slow & (upd->lc & 1)) adr += 80;	// +40 words, aka 80 bytes, aka 640 pix
-			adr &= 0xffff;				// lock in single plane
-			if (vid->vidPage & 1) adr |= MEM_128K;
+			//		slow=1, fast=0, pitch=80, aw=80, al=400, lc=0 - as must be
+			// TODO:	slow=0, fast=0, pitch=80, aw=80, al=400, lc=0 - wrong image (pressed vertically)
+			adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;
+			adr &= 0x7fff;					// lock in single plane
+			if (vid->vidPage & 1) adr |= MEM_128K;		// 2nd bank
 
 			for (i = 0; i < 80; i++) {			// 80 bytes, 40 words, 640 dots
-				pln0 = vid->ram[adr + 0x8000];
-				pln1 = vid->ram[adr + 0x10000];
-				pln2 = vid->ram[adr + 0x18000];
-				pln3 = vid->ram[adr];
+				pln0 = vid->ram[adr + upd->dad + 0x8000];
+				pln1 = vid->ram[adr + upd->dad + 0x10000];
+				pln2 = vid->ram[adr + upd->dad + 0x18000];
+				pln3 = vid->ram[adr + upd->dad];
 				chr.l = 0x80;
 				for (j = 0; j < 8; j++) {
 					fc = 0;
@@ -476,10 +475,14 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					//buf[pos++] = fc;
 					chr.l >>= 1;
 				}
-				adr++;
+				upd->dad++;
+			}
+
+			if (upd->dad >= upd->pitch * 2) {
+				upd->dad = 0;
+				upd->lc++;
 			}
 		}
-		upd->lc++;
 	} else {			// txt mode
 		if (on) {
 			adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;		// 160
@@ -523,7 +526,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 						cadr = (cdat & 0x80) ? 0 : fc;
 						buf[pos++] = cadr;
 						//buf[pos++] = cadr;
-						if (upd->cpl == 40) {
+						if (upd->aw == 40) {
 							buf[pos++] = cadr;
 							//buf[pos++] = cadr;
 						}
@@ -534,13 +537,13 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 						if (cdat & 0x80) {
 							buf[pos++] = fc;
 							//buf[pos++] = fc;
-							if (upd->cpl == 40) {
+							if (upd->aw == 40) {
 								buf[pos++] = fc;
 								//buf[pos++] = fc;
 							}
 						} else {
 							pos+=1;
-							if (upd->cpl == 40) pos+=1;
+							if (upd->aw == 40) pos+=1;
 						}
 						cdat <<= 1;
 					}
@@ -556,7 +559,10 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 			upd->lc++;
 		}
 	}
-	if (!upd->zone.slow || (vid->ray.ys & 1)) {
+
+	int lmsk = upd->zone.slow ? 1 : 0;
+	if (upd->linedbl) lmsk = (lmsk << 1) | 1;
+	if ((vid->ray.ys & lmsk) == lmsk) {
 		upd->zone.lcnt++;
 		if (upd->zone.lcnt >= upd->zone.len) {
 			upd_set_zone(upd, upd->zone.n + 1);
@@ -566,11 +572,11 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 
 void upd7220_line(Video* vid) {
 	memset(vid->line, 0x00, 0x500);
-	upd_line(vid, vid->grf7220, vid->line, 1);
-	upd_line(vid, vid->txt7220, vid->line, 1);		// draw txt over grf with transparency
+	upd_line(vid, vid->u7220b, vid->line, 1);
+	upd_line(vid, vid->u7220a, vid->line, 1);		// draw txt over grf with transparency
 }
 
 void upd7220_frame(Video* vid) {
-	upd_set_zone(vid->txt7220, 0);
-	upd_set_zone(vid->grf7220, 0);
+	upd_set_zone(vid->u7220a, 0);
+	upd_set_zone(vid->u7220b, 0);
 }
