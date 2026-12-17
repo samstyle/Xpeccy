@@ -3,14 +3,9 @@
 #define	regCharHeight	reg[0]
 #define regCharBegin	reg[1]
 #define regCharEnd	reg[2]
-//#define regCrsStart	reg[3]
-//#define regCrsEnd	reg[4]
-
-//#define regCharLine	reg[5]	// 0 at frame start, inc every line, reset to 0 every regCharHeight lines
-//#define regLineNum	reg[6]	// 0 at frame start, inc every regCharHeight lines
-
-//#define flgShowCrs	flag[0]
-//#define flgCrsBlink	flag[1]
+#define regLineSUR	reg[3]
+#define regLineSDR	reg[4]
+#define regLineSSL	reg[5]
 
 typedef struct {
 	unsigned char data[32];

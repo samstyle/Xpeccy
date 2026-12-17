@@ -105,7 +105,6 @@ int pc98xx_vid_rd(int adr, void* p) {
 				break;
 		}
 	} else if (adr < 0x5000) {
-#if 1
 		if ((comp->fntSH == 0x56) || (comp->fntSH == 0x57)) {
 			if (comp->fntSL > 0x1f) {
 				adr = get_kcg_ram_adr(comp->fntSH, comp->fntSL, adr & 15, !(comp->fntLN & 0x20));
@@ -114,11 +113,9 @@ int pc98xx_vid_rd(int adr, void* p) {
 				r = 0xff;
 			}
 		} else {
-			r = 0xff;
+			adr = (((comp->fntSH * 0x60) + comp->fntSL + 0x40) << 5) | ((adr >> 1) & 0x0f) | ((adr & 1) << 4);	// adr b0=r/l, b1..4=row
+			r = vid_fnt_rd(comp->vid, adr);
 		}
-#else
-		r = comp->vid->oam[adr];
-#endif
 	} else if (adr < 0x8000) {
 		r = 0xff;
 	} else if (comp->reg7C & 0x80) {	// cg mode
@@ -158,7 +155,6 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 				break;
 		}
 	} else if (adr < 0x5000) {
-#if 1
 		// symbols in pages 56,57 (5620-567f, 5720-577f) stored in kcg-ram
 		if ((comp->fntSH == 0x56) || (comp->fntSH == 0x57)) {
 			if (comp->fntSL > 0x1f) {
@@ -166,9 +162,6 @@ void pc98xx_vid_wr(int adr, int val, void* p) {
 				comp->vid->oam[MEM_16K + adr] = val;
 			}
 		}
-#else
-		comp->vid->oam[adr] = val;
-#endif
 	} else if (adr < 0x8000) {
 		// nothing
 	} else if (comp->reg7C & 0x80) {	// special mode
@@ -711,12 +704,12 @@ int pc98xx_crt_rd(Computer* comp, int adr) {
 void pc98xx_crt_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch (adr) {
-		case 0: comp->vid->regCharBegin = val & 0xff; break; // 0
-		case 1: comp->vid->regCharEnd = val & 0xff; break; // 15
-		case 2: break; // comp->vid->regCharHeight = val & 0xff; break; // 16
-		case 3: break;
-		case 4: break;
-		case 5: break;
+		case 0: comp->vid->regCharBegin = val & 0x1f; break; // 0
+		case 1: comp->vid->regCharEnd = val & 0x1f; break; // 15
+		case 2: comp->vid->regCharHeight = val & 0x1f; break; // 16
+		case 3: comp->vid->regLineSSL = val & 0x1f; break;
+		case 4: comp->vid->regLineSUR = val & 0x1f; break;
+		case 5: comp->vid->regLineSDR = val & 0x1f; break;
 		case 6:	comp->reg7C = val & 0xff;
 			comp->reg7En = 0;
 			break;

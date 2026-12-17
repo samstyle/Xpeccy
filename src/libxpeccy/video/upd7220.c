@@ -224,25 +224,47 @@ void upd7220_wdat(Video* vid, upd7220* upd) {
 		}
 		switch (mode) {
 			case 0x00:
-				vid->ram[upd->crs.ead] = r.l;
-				vid->ram[upd->crs.ead + 1] = r.h;
+				// replace with pattern
+				vid->ram[upd->crs.ead++] = r.l;
+				vid->ram[upd->crs.ead++] = r.h;
 				break;
 			case 0x01:
-				// complement?
+				// xor pattern
+				vid->ram[upd->crs.ead++] ^= r.l;
+				vid->ram[upd->crs.ead++] ^= r.h;
 				break;
 			case 0x02:
-				vid->ram[upd->crs.ead] &= ~r.l;
-				vid->ram[upd->crs.ead + 1] &= ~r.h;
+				// and ~pattern
+				vid->ram[upd->crs.ead++] &= ~r.l;
+				vid->ram[upd->crs.ead++] &= ~r.h;
 				break;
 			case 0x03:
-				vid->ram[upd->crs.ead] |= r.l;
-				vid->ram[upd->crs.ead + 1] |= r.h;
+				// or pattern
+				vid->ram[upd->crs.ead++] |= r.l;
+				vid->ram[upd->crs.ead++] |= r.h;
 				break;
 		}
-		upd->crs.ead += 2;
 		upd->inbuf.pos = 1;
 		upd7220_wsetcnt(upd, type);
 	}
+}
+
+// drawing
+
+void upd7220_figs(Video* vid, upd7220* upd) {
+	// just load parameters (not necessary all 12)
+}
+
+// use parameters of FIGS command and start drawing
+void upd7220_figd(Video* vid, upd7220* upd) {
+	printf("upd7220 figd, params is");
+	for (int i = 1; i < 12; i++) printf(" %.2X", upd->inbuf.data[i]);
+	printf("\n");
+}
+
+// draw char / fill area based on FIGS params
+void upd7220_gchrd(Video* vid, upd7220* upd) {
+	printf("upd7220 gchrd, params is %.2X\n", upd->inbuf.data[1]);
 }
 
 typedef struct {
@@ -254,28 +276,27 @@ typedef struct {
 
 upd7220com gdc_com_tab[] = {
 	{0xff, 0x00, 0, upd7220_res},		// reset
+	{0xff, 0x0c, 0, upd7220_stop},		// stop - disable output
+	{0xff, 0x0d, 0, upd7220_start},		// start - (same)
 	{0xfe, 0x0e, 8, upd7220_sync},		// sync (set geometry)
+	{0xe4, 0x20, 0, upd7220_wdat},		// write
+	{0xe4, 0x24, 0, NULL},			// dmaw
+	{0xff, 0x46, 1, upd7220_zoom},		// zoom
+	{0xff, 0x47, 1, upd7220_pitch},		// pitch
+	{0xff, 0x49, 2, upd7220_curs},		// csrw		set cursor address
+	{0xff, 0x4a, 1, NULL},			// mask (for drawing)
+	{0xff, 0x4b, 3, upd7220_cchar},		// csrform - cursor params
+	{0xff, 0x4c, 11, NULL}, // upd7220_figs},		// figs, drawing parameters
+	{0xff, 0x68, 0, NULL}, // upd7220_gchrd},		// texte (gchrd)
 	{0xfe, 0x6e, 0, upd7220_master},	// (b0 = 1:master/0:slave) - sync mode
 	{0xff, 0x6b, 0, upd7220_start},		// start - enable output
-	{0xff, 0x0d, 0, upd7220_start},		// start - (same)
-	{0xff, 0x0c, 0, upd7220_stop},		// stop - disable output
-	{0xff, 0x46, 1, upd7220_zoom},		// zoom
+	{0xff, 0x6c, 0, NULL}, // upd7220_figd},		// figd, start drawing
 	{0xf0, 0x70, 1, upd7220_pram},		// scroll (pram?)
-	{0xff, 0x4b, 3, upd7220_cchar},		// csrform - cursor params
-	{0xff, 0x47, 1, upd7220_pitch},		// pitch
-	{0xff, 0xc0, 3, NULL},	// lpen
-	{0xff, 0x4c, 11, NULL},	// vectw	drawing
-	{0xff, 0x6c, 0, NULL},	// vecte
-	// {0xf8, 0x78, 8, NULL},	// textw	<- ??
-	{0xff, 0x68, 0, NULL},	// texte (gchrd)
-	{0xff, 0x49, 2, upd7220_curs},		// csrw		set cursor address
-	{0xff, 0xe0, 5, NULL},	// csrr			read cursor address
-	{0xff, 0x4a, 1, NULL},	// mask (for drawing)
-	{0xe4, 0x40, 0, upd7220_wdat},	// write
-	{0xe4, 0xa0, 0, NULL},	// upd7220_rdat},	// read
-	{0xe4, 0x44, 0, NULL},	// dmaw
-	{0xe4, 0xa4, 0, NULL},	// dmar
-	{0,0,0, NULL}		// (eot)
+	{0xe4, 0xa0, 0, upd7220_rdat},		// read
+	{0xe4, 0xa4, 0, NULL},			// dmar
+	{0xff, 0xc0, 3, NULL},			// lpen
+	{0xff, 0xe0, 5, NULL},			// csrr			read cursor address
+	{0,0,0, NULL}				// (eot)
 };
 
 void upd7220_exec(Video* vid, upd7220* upd) {
@@ -287,6 +308,7 @@ void upd7220_exec(Video* vid, upd7220* upd) {
 	if (itm->exec != NULL) {
 		itm->exec(vid, upd);	// execute command
 	} else if (itm->com != 0) {
+		// printf("%.2X,%.2X | %.2X\n", itm->mask, itm->com, upd->inbuf.data[0]);
 		printf("upd7220 command %.2X not implemented\n", upd->inbuf.data[0]);
 		// vid_irq(vid, IRQ_BRK);
 	}
@@ -458,7 +480,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 			adr &= 0x7fff;					// lock in single plane
 			if (vid->vidPage & 1) adr |= MEM_128K;		// 2nd bank
 
-			for (i = 0; i < 80; i++) {			// 80 bytes, 40 words, 640 dots
+			for (i = 0; i < 80; i++) {			// 80 bytes, 40 words, 640 dots | upd->aw * 2
 				pln0 = vid->ram[adr + upd->dad + 0x8000];
 				pln1 = vid->ram[adr + upd->dad + 0x10000];
 				pln2 = vid->ram[adr + upd->dad + 0x18000];
@@ -487,36 +509,44 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 		if (on) {
 			adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;		// 160
 			// +0x0000 page0, +0x1000 page1, +0x2000 atr0, +0x3000 atr1
-			// 0x4000..0x7fff - ?
 			adr &= 0x1fff;
-			for(i = 0; i < 80; i++) {
+
+			pln0 = (upd->lc + vid->regLineSDR) & 0x1f;
+			pln1 = (pln0 < vid->regLineSUR) ? vid->regLineSSL : 0;
+
+			for(i = 0; i < 80; i++) {		// i < upd->aw * 2
 				chr.l = vid->oam[adr];		// ank/jis code (page,code)
 				chr.h = vid->oam[adr + 1];
 				atr = (vid->oam[adr | 0x2000]); // | (vid->ram[adr + 0x2001] << 8);	// char attribute
 				fc = brg_to_grb[(atr >> 5) & 7];					// color
 
 				if (chr.h) {		// jis
-					j = upd->cl;
+					pln3 = upd->cl;
+					pln2 = (pln3 + pln1) & 0x1f;
 					cadr = (chr.h & 0x7f) + (chr.l & 0x7f) * 0x60 + 0x40;	// jis -> index (msb-lsb order)
-					cadr = (cadr << 5) + (upd->cl & 0x0f);			// 16x16 jis chars
+					cadr = (cadr << 5) + (pln2 & 0x0f);			// 16x16 jis chars
 					if ((chr.l & 0x80) || (chr.h & 0x80)) cadr += 0x10;				// right side (meet both variants)
 				} else {		// ank
 					if (vid->high) {					// 8x16 chars
-						j = upd->cl;
-						cadr = 0x800 + (chr.l << 4) + upd->cl;
+						pln3 = upd->cl;
+						pln2 = (pln3 + pln1) & 0x1f;
+						cadr = 0x800 + (chr.l << 4) + pln2;
 					} else {			// 8x8 chars, double lines (allways, cuz 8x25=200 lines max)
-						j = upd->cl >> 1;
-						cadr = (chr.l << 3) + j;
+						pln3 = upd->cl >> 1;
+						pln2 = (pln3 + pln1) & 0x1f;
+						cadr = (chr.l << 3) + pln2;
 					}
 				}
-				cdat = vid_fnt_rd(vid, cadr);
+				pln2 += vid->regCharBegin;
+				pln2 %= vid->regCharHeight;
+				cdat = (pln2 <= vid->regCharEnd) ? vid_fnt_rd(vid, cadr) : 0;
 
 				if ((atr & 2) && vid->flash)		// blink is hiding glyph periodicly
 					cdat = 0x00;
 				if (!(atr & 1)) cdat = 0x00;		// secret bit hiding glyph. fg color still visible if reverse=1
 				// cursor
-				if (upd->crs.show && ((adr & 0x1ffe) == upd->crs.ead)) {	// j here is rasterline inside charline
-					if ((j >= upd->crs.start) && (j < upd->crs.end)) {
+				if (upd->crs.show && ((adr & 0x1ffe) == (upd->crs.ead << 1))) {	// j here is rasterline inside charline
+					if ((pln3 >= upd->crs.start) && (pln3 < upd->crs.end)) {
 						cdat ^= 0xff;
 					}
 				}

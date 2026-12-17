@@ -88,9 +88,13 @@ void MainWin::keyPressEvent(QKeyEvent* ev) {
 		}
 	} else {
 		// debugging stuff
-		if ((ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier) && (ev->key() == Qt::Key_D)) {
-			print_7220_params(comp->vid->u7220a, "7220a");
-			print_7220_params(comp->vid->u7220b, "7220b");
+		if ((ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier)) {
+			if (ev->key() == Qt::Key_D) {
+				print_7220_params(comp->vid->u7220a, "7220a");
+				print_7220_params(comp->vid->u7220b, "7220b");
+			} else if (ev->key() == Qt::Key_V) {
+				comp->vid->vidPage = !comp->vid->vidPage;
+			}
 		}
 //		qDebug() << ev->key();
 		keyid = ev_to_keyid(ev, false);
