@@ -1,5 +1,5 @@
-// for future: NEC PC98xx (1st gen: 9801/E/F/M)
-// CPU: 8086
+// NEC PC98xx
+// CPU: 8086/v30/286/386/486
 // Hardware: almost IBM PC
 
 // BIOS map for emulator:

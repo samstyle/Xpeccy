@@ -305,3 +305,17 @@ class xPS2Widget : public xDockWidget {
 	private:
 		Ui::PS2Widget ui;
 };
+
+// x87
+
+#include "ui_form_x87.h"
+
+class x87Widget : public xDockWidget {
+	Q_OBJECT
+	public:
+		x87Widget(QString, QString, QWidget* = nullptr);
+	public slots:
+		void draw();
+	private:
+		Ui::x87Form ui;
+};

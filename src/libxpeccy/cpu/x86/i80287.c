@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 #include <float.h>
 
@@ -82,23 +83,50 @@ long long x87_rd_cnt(CPU* cpu, int cnt) {
 	return res;
 }
 
+long double ll2ld(long long v, int msz, int esz) {
+	long double r;
+	long mmsk = ((1 << msz) - 1);
+	long emsk = ((1 << esz) - 1);
+	long long mi = v & mmsk;
+	long long e = (v >> msz) & emsk;
+	int s = (v >> (msz + esz)) & 1;
+	if (e == emsk) {
+		if (mi == 0) {
+			r = s ? -INFINITY : +INFINITY;
+		} else {
+			r = NAN;
+		}
+	} else {
+		emsk >>= 1;
+		if (e == 0) {
+			r = ldexpl(mi, -msz);
+			e = 1 - emsk;
+		} else {
+			r = 1.0 + ldexpl(mi, -msz);
+			e = e - emsk;
+		}
+		r = ldexpl(r, e);
+		if (s) r = -r;
+	}
+	return r;
+}
+
 double x87_rd_op(CPU* cpu, int t) {
 	long double res = 0;
 	unsigned long long tmp = 0;
 	long double base;
 	double bexp;
+	float f;
+	double d;
 	switch (t) {
 		case X87_REAL32:		// 32-bit real
 			tmp = x87_rd_cnt(cpu, 4);
-			base = tmp & (((long)1<<22) - 1);
-			while (base > 2.0) {
-				base /= 2.0;
-			}
-			bexp = ((tmp >> 22) & 0xff) - 0x7f;
-			res = base * pow(2.0, bexp);
-			if ((tmp >> 31) & 1) {
-				res = -res;
-			}
+#if 0
+			memcpy(&f, &tmp, sizeof(f));
+			res = (long double)f;
+#else
+			res = ll2ld(tmp, 23, 8);
+#endif
 			break;
 		case X87_INT32:		// 32-bit int
 			tmp = x87_rd_cnt(cpu, 4);
@@ -109,15 +137,12 @@ double x87_rd_op(CPU* cpu, int t) {
 			break;
 		case X87_REAL64:	// 64-bit real
 			tmp = x87_rd_cnt(cpu, 8);
-			base = tmp & (((long long)1<<51) - 1);
-			while (base >= 2.0) {
-				base /= 2.0;
-			}
-			bexp = ((tmp >> 51) & 0x7ff) - 0x3ff;
-			res = base * pow(2.0, bexp);
-			if ((tmp >> 63) & 1) {
-				res = -res;
-			}
+#if 0
+			memcpy(&d, &tmp, sizeof(d));
+			res = (long double)d;
+#else
+			res = ll2ld(tmp, 52, 11);
+#endif
 			break;
 		case X87_INT16:		// 16-bit int
 			tmp = x87_rd_cnt(cpu, 2);
@@ -144,10 +169,7 @@ double x87_rd_op(CPU* cpu, int t) {
 			break;
 		case X87_REAL80:
 			tmp = x87_rd_cnt(cpu, 8);
-			base = tmp;
-			while (base > 2.0) {
-				base /= 2.0;
-			}
+			base = 1.0 + (tmp / pow(2,64));
 			cpu->ea.adr += 8;
 			tmp = x87_rd_cnt(cpu, 2);
 			cpu->ea.adr -= 8;
@@ -182,32 +204,37 @@ double x87_round(CPU* cpu, double v) {
 	return v;
 }
 
-void x87_calc_se(CPU* cpu, long double v, int p, long long* s, long long* e) {
-	long double t = abs(v);
-	*e = 0;
+void x87_calc_se(long double v, int p, long long* sp, long long* ep) {
+	long double t = fabs(v);
+	long long e = 0;
+	long long s;
 	if (t == 0) {
-		*s = 0;
+		s = 0;
 	} else {
 		while (t < 1.0) {
 			t *= 2.0;
-			(*e)--;
+			e--;
 		}
 		while (t >= 2.0) {
 			t /= 2.0;
-			(*e)++;
+			e++;
 		}
-		*s = (long long)(t * pow(2.0, p));
+		s = (long long)((t - 1.0) * pow(2.0, p));
 	}
+	*ep = e;
+	*sp = s;
 }
 
-void x87_wr_op(CPU* cpu, double v, int t) {
+void x87_wr_op(CPU* cpu, long double v, int t) {
 	long long r = 0;
 	long long e = 0;
 	long long s = 0;
 	int c = 0;
+	float f;
+	double d;
 	switch(t) {
 		case X87_INT16:
-			if ((v < INT16_MIN) || (v > INT16_MAX)) {
+			if (fabs(v) > INT16_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
 				r = (long long)x87_round(cpu, v);
@@ -215,7 +242,7 @@ void x87_wr_op(CPU* cpu, double v, int t) {
 			}
 			break;
 		case X87_INT32:
-			if ((v < INT32_MIN) || (v > INT32_MAX)) {
+			if (fabs(v) > INT32_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
 				r = (long long)x87_round(cpu, v);
@@ -223,7 +250,7 @@ void x87_wr_op(CPU* cpu, double v, int t) {
 			}
 			break;
 		case X87_INT64:
-			if ((v < INT64_MIN) || (v > INT64_MAX)) {
+			if (fabs(v) > INT64_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
 				r = (long long)x87_round(cpu, v);
@@ -231,29 +258,39 @@ void x87_wr_op(CPU* cpu, double v, int t) {
 			}
 			break;
 		case X87_REAL32:
-			if ((v < FLT_MIN) || (v > FLT_MAX)) {
+			if (fabs(v) > FLT_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
-				x87_calc_se(cpu, v, 24, &s, &e);
+#if 1
+				f = (float)v;
+				memcpy(&r, &f, sizeof(f));
+#else
+				x87_calc_se(v, 23, &s, &e);
 				e += 0x7f;
-				r = (s & ((1 << 24) - 1)) | ((e & 0x7f) << 24);
+				r = (s & ((1 << 23) - 1)) | ((e & 0x7f) << 23);
 				if (v < 0) {r |= (1<<31);}
+#endif
 				c = 4;
 			}
 			break;
 		case X87_REAL64:
-			if ((v < DBL_MIN) || (v > DBL_MAX)) {
+			if (fabs(v) > DBL_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
-				x87_calc_se(cpu, v, 52, &s, &e);
+#if 1
+				d = (double)v;
+				memcpy(&r, &d, sizeof(d));
+#else
+				x87_calc_se(v, 52, &s, &e);
 				e += 0x3ff;
 				r = (s & (((long long)1 << 52) - 1)) | ((e & 0x3ff) << 52);
 				if (v < 0) {r |= ((long long)1<<63);}
+#endif
 				c = 8;
 			}
 			break;
 		case X87_REAL80:
-			x87_calc_se(cpu, v, 63, &s, &e);
+			x87_calc_se(v, 63, &s, &e);
 			e += 0x3fff;
 			r = (s | ((long long)1 << 63));
 			e &= 0x7fff;
@@ -298,6 +335,7 @@ void x87_set_reg(CPU* cpu, int n, long double v) {
 
 #define X87ST0		cpu->x87reg[cpu->regX87top & 7]
 #define X87ST(_n)	cpu->x87reg[(cpu->regX87top + (_n)) & 7]
+#define X87ST8		cpu->x87reg[8]
 
 // FLD/FILD
 
@@ -335,7 +373,7 @@ void x87_fxch(CPU* cpu) {
 // st0 = -st0
 void x87_fchs(CPU* cpu) {X87ST0 = -X87ST0;}
 // st0 = |st0|
-void x87_fabs(CPU* cpu) {if (X87ST0 < 0) {X87ST0 = -X87ST0;}}
+void x87_fabs(CPU* cpu) {X87ST0 = fabs(X87ST0);}
 // st0 = 2^st0 - 1
 void x87_f2xm1(CPU* cpu) {X87ST0 = pow(2.0, X87ST0) - 1;}
 // st1 = st1 * log2(st0)
@@ -432,7 +470,7 @@ void x87_faddp(CPU* cpu) {
 }
 
 void x87_fadd_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fadd_x(cpu, 0, 8);
 }
 
@@ -443,33 +481,33 @@ void x87_fmul_sti(CPU* cpu) {X87ST0 = x87_fmul_x(cpu, 0, cpu->com & 7);}
 void x87_fmul_st0(CPU* cpu) {X87ST(cpu->com) = x87_fmul_x(cpu, 0, cpu->com & 7);}
 void x87_fmulp(CPU* cpu) {x87_fmul_st0(cpu); x87_pop;}
 void x87_fmul_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fmul_x(cpu, 0, 8);
 }
 
 // FCOM/FCOMP/FCOMPP
 
 void x87_comp_8(CPU* cpu) {
-	cpu->regX87sr &= ~X87F_C1;			// c1 = 0
-	if (X87ST0 > X87ST(8)) {
-		cpu->regX87sr &= ~(X87F_C0 | X87F_C2 | X87F_C3);	// 000
-	} else if (X87ST0 < X87ST(8)) {
-		cpu->regX87sr &= ~(X87F_C2 | X87F_C3);		// 001
+	cpu->regX87sr &= ~(X87F_C0 | X87F_C2 | X87F_C3);			// c0,c2,c3 = 0
+	if (X87ST0 > X87ST8) {
+		//cpu->regX87sr &= ~(X87F_C0 | X87F_C2 | X87F_C3);	// 000
+	} else if (X87ST0 < X87ST8) {
+//		cpu->regX87sr &= ~(X87F_C2 | X87F_C3);		// 001
 		cpu->regX87sr |= X87F_C0;
 	} else {
-		cpu->regX87sr &= ~(X87F_C0 | X87F_C2);		// 100
+		// cpu->regX87sr &= ~(X87F_C0 | X87F_C2);		// 100
 		cpu->regX87sr |= X87F_C3;
 	}
 }
 
 void x87_fcom(CPU* cpu) {
 	if ((cpu->com & 0xc0) == 0xc0) {	// registers
-		X87ST(8) = X87ST(cpu->com & 7);
+		X87ST8 = X87ST(cpu->com & 7);
 	} else {
 		if (cpu->com & 0x400) {		// mem:real64
-			X87ST(8) = x87_rd_op(cpu, X87_REAL64);
+			X87ST8 = x87_rd_op(cpu, X87_REAL64);
 		} else {			// mem:real32
-			X87ST(8) = x87_rd_op(cpu, X87_REAL32);
+			X87ST8 = x87_rd_op(cpu, X87_REAL32);
 		}
 	}
 	x87_comp_8(cpu);
@@ -479,14 +517,14 @@ void x87_fcom(CPU* cpu) {
 }
 
 void x87_fcompp(CPU* cpu) {
-	X87ST(8) = X87ST(1);
+	X87ST8 = X87ST(1);
 	x87_comp_8(cpu);
 	x87_pop;
 	x87_pop;
 }
 
 void x87_ftst(CPU* cpu) {
-	X87ST(8) = 0;
+	X87ST8 = 0;
 	x87_comp_8(cpu);
 }
 
@@ -520,11 +558,11 @@ void x87_fsub_st0(CPU* cpu) {X87ST(cpu->com) = x87_fsub_x(cpu, cpu->com & 7, 0);
 void x87_fsubp_sti(CPU* cpu) {x87_fsub_st0(cpu); x87_pop;}
 void x87_fsubrp_st0(CPU* cpu) {x87_fsub_sti(cpu); x87_pop;}
 void x87_fsub_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fsub_x(cpu, 0, 8);
 }
 void x87_fsubr_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fsub_x(cpu, 8, 0);
 }
 
@@ -544,18 +582,22 @@ void x87_fdiv_st0(CPU* cpu) {X87ST(cpu->com) = x87_fdiv_x(cpu, cpu->com & 7, 0);
 void x87_fdivp_st0(CPU* cpu) {x87_fdiv_st0(cpu); x87_pop;}
 void x87_fdivrp_sti(CPU* cpu) {x87_fdiv_sti(cpu); x87_pop;}
 void x87_fdiv_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fdiv_x(cpu, 0, 8);
 }
 void x87_fdivr_m(CPU* cpu) {
-	X87ST(8) = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
+	X87ST8 = x87_rd_op(cpu, (cpu->hcom >> 1) & 3);
 	X87ST0 = x87_fdiv_x(cpu, 8, 0);
 }
 
 void x87_fprem(CPU* cpu) {
-	long double q = floor(X87ST0 / X87ST(1));
+	unsigned long int q = (unsigned long int)floor(X87ST0 / X87ST(1));
 	X87ST0 -= q * X87ST(1);
-	// C0-3
+	// c0,c3,c1 = q2,q1,q0
+	cpu->regX87sr &= ~(X87F_C0 | X87F_C1 | X87F_C2 | X87F_C3);
+	if (q & 1) cpu->regX87sr |= X87F_C1;
+	if (q & 2) cpu->regX87sr |= X87F_C3;
+	if (q & 4) cpu->regX87sr |= X87F_C0;
 }
 
 // system
@@ -568,7 +610,7 @@ void x87_finit(CPU* cpu) {
 
 void x87_wr_word(CPU* cpu, xSegPtr seg, unsigned short adr, int v) {
 	i286_mwr(cpu, seg, 0, adr, v & 0xff);
-	i286_mwr(cpu, seg, 0, adr+1, (v >> 1) & 0xff);
+	i286_mwr(cpu, seg, 0, adr+1, (v >> 8) & 0xff);
 }
 
 void x87_fstenv(CPU* cpu) {
@@ -626,6 +668,12 @@ void x87_fstcw(CPU* cpu) {
 	x87_wr_word(cpu, cpu->ea.seg, cpu->ea.adr, cpu->regX87cr);
 }
 
+void x87_fstsw(CPU* cpu) {
+	cpu->regX87sr &= ~(7 << 11);
+	cpu->regX87sr |= ((cpu->regX87top & 7) << 11);
+	x87_wr_word(cpu, cpu->ea.seg, cpu->ea.adr, cpu->regX87sr);
+}
+
 void x87_fstsw_ax(CPU* cpu) {
 	cpu->regX87sr &= ~(7 << 11);
 	cpu->regX87sr |= ((cpu->regX87top & 7) << 11);
@@ -643,7 +691,7 @@ void x87_fincstp(CPU* cpu) {cpu->regX87top++;}
 void x87_fxtract(CPU* cpu) {
 	long long s = 0;
 	long long e = 0;
-	x87_calc_se(cpu, X87ST0, 64, &s, &e);
+	x87_calc_se(X87ST0, 64, &s, &e);
 	X87ST0 = e;
 	x87_pop;
 	X87ST0 = s;
@@ -695,7 +743,7 @@ x87opCode x87tab[] = {
 	{0x7ff,0x1fd,x87_fscale,"fscale"},
 	{0x7ff,0x3e2,x87_fclex, "fclex"},
 	{0x7ff,0x3e3,x87_finit,"finit"},
-	{0x7ff,0x7e0,x87_fstsw_ax,"fstsw ax"},
+	{0x7ff,0x7e0,x87_fstsw_ax,"fstsw ax"},		// df e0
 
 	{0x7f8,0x0c0,x87_fadd_sti,"fadd st0,st:7"},
 	{0x7f8,0x4c0,x87_fadd_st0,"fadd st:7,st0"},
@@ -790,14 +838,16 @@ x87opCode x87tab[] = {
 	{0x738,0x120,x87_fldenv,"fldenv :e"},
 	{0x738,0x128,x87_fldcw,"fldcw :e"},
 	{0x738,0x130,x87_fstenv,"fstenv :e"},
+	{0x738,0x138,x87_fstcw,"fstcw :e"},
 	{0x738,0x520,x87_frstr,"frstor :e"},
 	{0x738,0x530,x87_fsave,"fsave :e"},
-	{0x738,0x538,x87_fstcw,"fstcw :e"},
+	{0x738,0x538,x87_fstsw,"fstsw :e"},		// dd /7
 
 	{0x000,0x000,x87_undef,"* x87 undef"}
 };
 
 // cpu->com = D8..DF
+// cpu->regmod = mod r/m byte
 void x87_exec(CPU* cpu) {
 	cpu->hcom = cpu->com & 7;
 	cpu->lcom = cpu->regMOD;
@@ -806,6 +856,7 @@ void x87_exec(CPU* cpu) {
 	do {
 		idx++;
 		if (((cpu->com ^ x87tab[idx].val) & x87tab[idx].mask) == 0) {
+//			printf("%X : %s\n", cpu->cs.base + cpu->oldpc, x87tab[idx].mnem);
 			if (x87tab[idx].exec) {
 				x87tab[idx].exec(cpu);
 			} else {

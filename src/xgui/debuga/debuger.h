@@ -102,6 +102,7 @@ class DebugWin : public QMainWindow {
 		xGBVideoWidget* wid_gbv;
 		xPPUWidget* wid_ppu;
 		xPalWidget* wid_pal;
+		x87Widget* wid_x87;
 		// apu (future)
 		xCiaWidget* wid_cia;
 		xVicWidget* wid_vic;

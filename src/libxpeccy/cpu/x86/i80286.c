@@ -377,7 +377,7 @@ xMnem i286_mnem(CPU* cpu, int sadr, cbdmr mrd, void* data) {
 					// mn.oadr = rx.w;
 					break;
 				case '7':
-					sprintf(dptr, "%i", mb & 7);
+					dptr += sprintf(dptr, "%i", mb & 7);
 					break;
 				case 'r':
 					if (op->flag & OF_WORD) {	// word
