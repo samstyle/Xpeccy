@@ -83,6 +83,10 @@ long long x87_rd_cnt(CPU* cpu, int cnt) {
 	return res;
 }
 
+// memory format (float, double) to long double internal value
+// msz = size of significand(mantisse), bits
+// esz = size of exponent, bits
+// 1+msz+esz = full size (32 for float, 64 for double)
 long double ll2ld(long long v, int msz, int esz) {
 	long double r;
 	long mmsk = ((1 << msz) - 1);
@@ -111,22 +115,45 @@ long double ll2ld(long long v, int msz, int esz) {
 	return r;
 }
 
+// same, but reverse: internal long double to memory format
+long long ld2ll(long double v, int msz, int esz) {
+	long long r;
+	long long mmsk = (1 << msz) - 1;
+	long long emsk = (1 << esz) - 1;
+	if (v == -INFINITY) {
+		r = (1 << (msz + esz)) | (emsk << msz);
+	} else if (v == INFINITY) {
+		r = (emsk << msz);
+	} else if (v == NAN) {
+		r = (emsk << msz) | mmsk;
+	} else {
+		long double m = fabs(v);
+		long long e = 0;
+		while (m < 1.0) {
+			m *= 2.0;
+			e--;
+		}
+		while (m >= 2.0) {
+			m /= 2.0;
+			e++;
+		}
+		long long s = (long long)ldexpl(m - 1.0, msz);
+		e += (emsk >> 1);
+		r = ((e & emsk) << msz) | (s & mmsk);
+		if (v < 0) r |= (1 << (msz + esz));
+	}
+	return r;
+}
+
 double x87_rd_op(CPU* cpu, int t) {
 	long double res = 0;
 	unsigned long long tmp = 0;
 	long double base;
 	double bexp;
-	float f;
-	double d;
 	switch (t) {
-		case X87_REAL32:		// 32-bit real
+		case X87_REAL32:	// 32-bit real
 			tmp = x87_rd_cnt(cpu, 4);
-#if 0
-			memcpy(&f, &tmp, sizeof(f));
-			res = (long double)f;
-#else
 			res = ll2ld(tmp, 23, 8);
-#endif
 			break;
 		case X87_INT32:		// 32-bit int
 			tmp = x87_rd_cnt(cpu, 4);
@@ -137,12 +164,7 @@ double x87_rd_op(CPU* cpu, int t) {
 			break;
 		case X87_REAL64:	// 64-bit real
 			tmp = x87_rd_cnt(cpu, 8);
-#if 0
-			memcpy(&d, &tmp, sizeof(d));
-			res = (long double)d;
-#else
 			res = ll2ld(tmp, 52, 11);
-#endif
 			break;
 		case X87_INT16:		// 16-bit int
 			tmp = x87_rd_cnt(cpu, 2);
@@ -174,7 +196,7 @@ double x87_rd_op(CPU* cpu, int t) {
 			tmp = x87_rd_cnt(cpu, 2);
 			cpu->ea.adr -= 8;
 			bexp = (tmp & ((1<<15)-1)) - 0x3fff;
-			res = base * pow(2.0, bexp);
+			res = ldexpl(base, bexp);
 			if (tmp & 0x8000) {
 				res = -res;
 			}
@@ -204,6 +226,7 @@ double x87_round(CPU* cpu, double v) {
 	return v;
 }
 
+// TODO: test if v is +-INFINITY or NAN
 void x87_calc_se(long double v, int p, long long* sp, long long* ep) {
 	long double t = fabs(v);
 	long long e = 0;
@@ -230,8 +253,6 @@ void x87_wr_op(CPU* cpu, long double v, int t) {
 	long long e = 0;
 	long long s = 0;
 	int c = 0;
-	float f;
-	double d;
 	switch(t) {
 		case X87_INT16:
 			if (fabs(v) > INT16_MAX) {
@@ -261,15 +282,7 @@ void x87_wr_op(CPU* cpu, long double v, int t) {
 			if (fabs(v) > FLT_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
-#if 1
-				f = (float)v;
-				memcpy(&r, &f, sizeof(f));
-#else
-				x87_calc_se(v, 23, &s, &e);
-				e += 0x7f;
-				r = (s & ((1 << 23) - 1)) | ((e & 0x7f) << 23);
-				if (v < 0) {r |= (1<<31);}
-#endif
+				r = ld2ll(v, 23, 8);
 				c = 4;
 			}
 			break;
@@ -277,19 +290,12 @@ void x87_wr_op(CPU* cpu, long double v, int t) {
 			if (fabs(v) > DBL_MAX) {
 				x87_error(cpu, X87F_OE);
 			} else {
-#if 1
-				d = (double)v;
-				memcpy(&r, &d, sizeof(d));
-#else
-				x87_calc_se(v, 52, &s, &e);
-				e += 0x3ff;
-				r = (s & (((long long)1 << 52) - 1)) | ((e & 0x3ff) << 52);
-				if (v < 0) {r |= ((long long)1<<63);}
-#endif
+				r = ld2ll(v, 52, 11);
 				c = 8;
 			}
 			break;
 		case X87_REAL80:
+			// s1+e15+m64
 			x87_calc_se(v, 63, &s, &e);
 			e += 0x3fff;
 			r = (s | ((long long)1 << 63));

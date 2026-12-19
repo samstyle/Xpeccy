@@ -230,6 +230,8 @@ int loadDCU(Computer*,const char*,int);
 int loadD88(Computer*, const char*, int);
 int loadHDM(Computer*, const char*, int);
 
+int saveD88(Computer*, const char*, int);
+
 // cartridge
 
 int loadSlot(Computer*,const char*, int);

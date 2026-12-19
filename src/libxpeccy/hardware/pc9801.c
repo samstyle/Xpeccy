@@ -1238,6 +1238,11 @@ int pc98xx_snd_rd(Computer* comp, int adr) {
 	return tsIn(comp->ts, (adr ^ 2) << 13);
 }
 
+// sound board config
+int pc98xx_scf_rd(Computer* comp, int adr) {
+	return 0x20;
+}
+
 // cpu control
 
 void pc98xx_cpu_wr(Computer* comp, int adr, int val) {
@@ -1327,7 +1332,11 @@ xPort pc98xx_io_map[] = {
 	{0xcf1, 0x070, 2, 2, 2, pc98xx_crt_rd,	pc98xx_crt_wr},		// 70,72,74,76,78,7a,7c,7e: crtc, grcg
 	{0xcf1, 0x071, 2, 2, 2, pc98xx_pit_rd,	pc98xx_pit_wr},		// 71,73,75,77: PIT on upd8253
 	{0x0fd, 0x080, 2, 2, 2, pc98xx_hdd_rd,	pc98xx_hdd_wr},		// 80,82: hard disk inerface
+
 	{0x1f9, 0x188, 2, 2, 2, pc98xx_snd_rd,	pc98xx_snd_wr},		// 188,18a - ym2203 (not presend in older models)
+	{0x3f9, 0x288, 2, 2, 2, pc98xx_snd_rd,	pc98xx_snd_wr},		// 288,28a (same?)
+	{0xffff,0xa460,2, 2, 2, pc98xx_scf_rd,	NULL},			// a460: sound board config
+
 //	{0x0f9, 0x089, 2, 2, 2, NULL,		NULL},			// 89,8b,8d,8f: network interface
 	{0x0f1, 0x090, 2, 2, 2, pc98xx_fdc_rd,	pc98xx_fdc_wr},		// 90,92,94,96 + (copy:98,9a,9c,9e): hd fdd on upd765
 //	{0x0f9, 0x091, 2, 2, 2, NULL,		NULL},			// 91,93,95,97: tape interface (uart,8251)

@@ -77,7 +77,7 @@ static xFileTypeInfo ft_tab[] = {
 	{FL_98FIM, 1, ".fim", "*.fim", loadFIM, NULL, "pc98xx FIM disk image"},
 	{FL_98DCU, 1, ".dcu", "*.dcu", loadDCU, NULL, "pc98xx DCU disk image"},
 	{FL_98DCP, 1, ".dcp", "*.dcp", loadDCU, NULL, "pc98xx DCU disk image"},
-	{FL_D88, 1, ".d88", "*.d88", loadD88, NULL, "pc98xx disk image"},
+	{FL_D88, 1, ".d88", "*.d88", loadD88, saveD88, "pc98xx disk image"},
 	{FL_98HDM, 0, ".hdm", "*.hdm", loadHDM, NULL, "pc98xx HDM disk image"},
 	{0, 0, NULL, NULL, NULL, NULL, NULL}
 };

@@ -78,3 +78,79 @@ int loadD88(Computer* comp, const char* name, int drv) {
 	}
 	return res;
 }
+
+int saveD88(Computer* comp, const char* name, int drv) {
+	Floppy* flp = comp->dif->flp[drv & 1];
+	FILE* file = fopen(name, "wb");
+	int err = ERR_OK;
+	char buf[2048];
+	if (file) {
+		memset(buf, 0x20, 16);
+		fwrite(buf, 0x10, 1, file);
+		memset(buf, 0x00, 10);
+		fwrite(buf, 0x0a, 1, file);
+		fputc(flp->protect ? 0x10 : 0x00, file);	// write protect flag
+		fputc(0x20, file);				// type:2hd
+		// 1C:4 - disk data size with header
+		// 20:164*4 - tracks data offset (0 - absent)
+		size_t dpos = 0x2b0;		// start of tracks data
+		int trk;
+		int sec;
+		int scnt;
+		int sdpos;
+		int tpos, ssize;
+		for (trk = 0; trk < 160; trk++) {
+			fseek(file, dpos, SEEK_SET);		// to start of track data
+			scnt = 0;
+			for (sec = 1; sec < 256; sec++) {
+				if (flp->data[trk].map[sec] > 0)
+					scnt++;
+			}
+			fseek(file, 0x20 + trk * 4, SEEK_SET);
+			fputi((scnt > 0) ? dpos : 0, file);
+			if (scnt > 0) {
+				fseek(file, dpos, SEEK_SET);
+				// scnt = sectors on track
+				for (sec = 1; sec < 256; sec++) {
+					sdpos = flp->data[trk].map[sec];
+					if (sdpos > 0) {		// sector present
+						// calc sector data size (by field id)
+						tpos = sdpos;
+						while ((flp->data[trk].field[tpos] == 2) || (flp->data[trk].field[tpos] == 3)) {
+							tpos++;
+						}
+						ssize = tpos - sdpos;
+
+						fputc(trk >> 1, file);	// C
+						fputc(trk & 1, file);	// H
+						fputc(sec, file);	// S
+						tpos = 0;
+						while ((128 << tpos) < ssize) {
+							tpos++;
+						}
+						fputc(tpos, file);	// N - 0:128, 1:256, 2:512, 3:1024
+						fputw(scnt, file);	// sec.count
+						fputc(0x00, file);
+						fputc((flp->data[trk].field[sdpos] == 3) ? 0x10 : 0x00, file);	// b4:deleted data
+						memset(buf, 0x00, 6);	// reserved
+						fwrite(buf, 6, 1, file);
+						fputw(ssize, file);	// sector data size
+						fwrite(&flp->data[trk].byte[sdpos], ssize, 1, file);	// sector data
+					}
+				}
+				dpos = ftell(file);
+			}
+		}
+		fseek(file, 0, SEEK_END);
+		tpos = ftell(file);
+		fseek(file, 0x1c, SEEK_SET);
+		fputi(tpos, file);
+		fclose(file);
+		flp_set_path(flp, name);
+		flp->changed = 0;
+
+	} else {
+		err = ERR_CANT_OPEN;
+	}
+	return err;
+}

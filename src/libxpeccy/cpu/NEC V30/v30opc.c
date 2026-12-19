@@ -2236,10 +2236,10 @@ void v30_opF65(CPU* cpu) {		// /5:imul eb
 }
 
 void v30_opF66(CPU* cpu) {		// /6:div eb
-	if (cpu->ltw == 0) {				// div by zero
+	if (cpu->ltw == 0) {
 		v30_exception(cpu, V30_INT_DE, 0);
 	} else {
-		if (cpu->regAW / cpu->ltw > 0xff) {	// cpu->ah >= cpu->ltw ?
+		if (cpu->regAW / cpu->ltw > 0xff) {
 			v30_exception(cpu, V30_INT_DE, 0);
 		} else {
 			cpu->twrd = cpu->regAW % cpu->ltw;
@@ -2250,12 +2250,12 @@ void v30_opF66(CPU* cpu) {		// /6:div eb
 	}
 }
 
-void v30_opF67(CPU* cpu) {		// /7:idiv eb
+void v30_opF67(CPU* cpu) {		// idiv eb
 	if (cpu->ltw == 0) {
 		v30_exception(cpu, V30_INT_DE, 0);
 	} else {
-		// TODO: int0 if quo>0xff
-		if (cpu->regAW / cpu->ltw > 0xff) {	// cpu->ah >= cpu->ltw
+		cpu->tmpi = (signed short)cpu->regAW / (signed char)cpu->ltw;
+		if ((cpu->tmpi > 127) || (cpu->tmpi < -128)) {
 			v30_exception(cpu, V30_INT_DE, 0);
 		} else {
 			cpu->twrd = (signed short)cpu->regAW % (signed char)cpu->ltw;
