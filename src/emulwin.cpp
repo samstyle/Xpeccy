@@ -533,6 +533,9 @@ void MainWin::focusOutEvent(QFocusEvent*) {
 		grabMice = 0;
 		releaseMouse();
 	}
+	while(!pressedKeys.isEmpty()) {
+		xkey_release(pressedKeys.takeLast());
+	}
 	emit s_keywin_rall(comp->keyb);
 }
 

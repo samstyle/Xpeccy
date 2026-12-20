@@ -71,7 +71,7 @@ int loadD88(Computer* comp, const char* name, int drv) {
 			}
 		}
 		fclose(file);
-		flp_eject(flp);
+//		flp_eject(flp);
 		flp_insert(flp, name);
 	} else {
 		res = ERR_CANT_OPEN;

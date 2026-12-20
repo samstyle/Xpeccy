@@ -81,19 +81,20 @@ void MainWin::keyPressEvent(QKeyEvent* ev) {
 					comp->keyb->core->press(comp->keyb, &kent);
 				}
 			}
-			//xt_release(comp->keyb, kent);
-			//xt_press(comp->keyb, kent);
 		} else {
 			xkey_press(keyid);
 		}
 	} else {
 		// debugging stuff
 		if ((ev->modifiers() & Qt::AltModifier) && (ev->modifiers() & Qt::ControlModifier)) {
-			if (ev->key() == Qt::Key_D) {
-				print_7220_params(comp->vid->u7220a, "7220a");
-				print_7220_params(comp->vid->u7220b, "7220b");
-			} else if (ev->key() == Qt::Key_V) {
-				comp->vid->vidPage = !comp->vid->vidPage;
+			switch (ev->key()) {
+				case Qt::Key_D:
+					print_7220_params(comp->vid->u7220a, "7220a");
+					print_7220_params(comp->vid->u7220b, "7220b");
+					break;
+				case Qt::Key_V:
+					comp->vid->vidPage = !comp->vid->vidPage;
+					break;
 			}
 		}
 //		qDebug() << ev->key();
@@ -143,7 +144,7 @@ void MainWin::xkey_press(int xkey) {
 	QString path;
 	Computer* comp = conf.prof.cur->zx;
 	if (pckAct->isChecked()) {
-		// xt_press(comp->keyb, &kent);
+		pressedKeys.append(xkey);
 		if (comp->hw->keyp)
 			comp->hw->keyp(comp, &kent);
 		if (kent.joyMask) {
@@ -366,6 +367,7 @@ void MainWin::xkey_press(int xkey) {
 			default:
 				// printf("%s %c %c\n", kent.name, kent.zxKey.key1, kent.zxKey.key2);
 				//xt_press(comp->keyb, &kent);
+				pressedKeys.append(xkey);
 				if (comp->hw->keyp)
 					comp->hw->keyp(comp, &kent);
 				if (kent.joyMask & 0xff) {
@@ -418,11 +420,6 @@ void MainWin::keyReleaseEvent(QKeyEvent *ev) {
 #else
 				keyid = qKey2id(ev->key());
 #endif
-				// for debug
-				if ((ev->modifiers() & Qt::AltModifier) && (ev->key() == Qt::Key_PageUp)) {
-					comp->dif->fdc->debug ^= 1;
-					printf("dbg:%i\n",comp->dif->fdc->debug);
-				}
 				xkey_release(keyid);
 			}
 		}
@@ -433,6 +430,7 @@ void MainWin::xkey_release(int keyid) {
 	Computer* comp = conf.prof.cur->zx;
 	keyEntry kent = getKeyEntry(keyid);
 	// xt_release(comp->keyb, &kent);
+	pressedKeys.removeOne(keyid);
 	if (comp->hw->keyr)
 		comp->hw->keyr(comp, &kent);
 	if (kent.joyMask) {

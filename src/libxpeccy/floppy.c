@@ -88,13 +88,13 @@ void flp_sync(Floppy* flp, int ns) {
 		if (flp->dwait < 0) {
 			flp->dwait = 0;
 			if (flp->door != flp->insert) {
-				// flp->xirq(IRQ_FDD_RDY, flp->xptr);
 				flp->door = flp->insert;
 			}
 		}
 	}
 	flp->rdy = flp->insert && flp->door && flp->motor;
 	if (oldrdy ^ flp->rdy) {
+		flp->rdychg = 1;
 		flp->xirq(IRQ_FDD_RDY, flp->xptr);
 	}
 }
@@ -346,10 +346,13 @@ void flpFillFields(Floppy* flp,int tr, int flag) {
 // if path is NULL, insert new unformatted disk
 // for uPD765: RDY state changed -> interrupt
 void flp_insert(Floppy* flp, const char* path) {
-	flp->xirq(IRQ_FDD_RDY, flp->xptr);	// rdy 1->0
+	if (flp->rdy) {
+		flp->rdy = 0;
+		flp->xirq(IRQ_FDD_RDY, flp->xptr);	// ejected
+	}
 	flp->insert = 1;
 	flp->door = 0;
-	flp->dwait = 5e8;	// door will be closing after .5 sec
+	flp->dwait = 5e8;	// door will be closing after .5 sec (and interrupt)
 	flp->changed = 0;
 	if (!path) flpClearDisk(flp);
 	flp_set_path(flp, path);
@@ -360,7 +363,6 @@ void flp_eject(Floppy* flp) {
 	flp->xirq(IRQ_FDD_RDY, flp->xptr);	// rdy 1->0
 	flp->door = 0;
 	flp->insert = 0;
-	flp->dwait = 5e8;
 }
 
 void flpGetTrack(Floppy* flp,int tr,unsigned char* dst) {

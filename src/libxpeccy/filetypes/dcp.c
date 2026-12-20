@@ -39,7 +39,7 @@ int loadDCU(Computer* comp, const char* path, int drv) {
 			char* buf = malloc(0x4000);
 			fread(tmap, 0xa0, 1, file);	// track map (1:present)
 			fgetc(file);			// skip "all tracks storeed" byte
-			flp_eject(flp);
+//			flp_eject(flp);
 			flp_set_hd(flp, 1);
 			flpClearDisk(flp);
 			for (int t = 0; t < inf->trk * 2; t++) {

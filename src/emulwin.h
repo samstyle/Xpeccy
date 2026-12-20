@@ -167,6 +167,8 @@ typedef struct {
 		QImage alphabet;
 		void drawText(QPainter*, int, int, const char*);
 
+		QList<int> pressedKeys;
+
 #ifdef USENETWORK
 		QTcpServer srv;
 		QList<QTcpSocket*> clients;

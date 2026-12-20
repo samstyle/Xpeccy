@@ -20,14 +20,14 @@ int loadFIM(Computer* comp, const char* path, int drv) {
 			tcn = fgeti(file);
 			char* buf = malloc(tsz);
 			fseek(file, 0x100, SEEK_SET);
-			flp_eject(flp);
-			flp_insert(flp, path);
 			flpClearDisk(flp);
 			for (int tn = 0; tn < tcn; tn++) {
 				fread(buf, tsz, 1, file);
 				flp_format_trk(flp, tn, 8, 1024, buf);		// TODO: calculate sectors count/size
 			}
 			free(buf);
+//			flp_eject(flp);
+			flp_insert(flp, path);
 		} else {
 			res = ERR_FIM_SIGN;
 		}

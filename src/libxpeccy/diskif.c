@@ -31,9 +31,10 @@ void dhwSync(DiskIF* dif, int ns) {
 	fdcSync(dif->fdc, ns);
 }
 
+// called only on floppy rdy changed
 void dhw_irq(int id, void* p) {
 	DiskIF* dif = p; // (DiskIF*)p;
-	if (dif->hw->irq && (dif->fdc->dma || dif->inten)) {
+	if (dif->hw->irq && dif->inten) {
 		dif->hw->irq(dif, id);
 	}
 }
@@ -41,10 +42,6 @@ void dhw_irq(int id, void* p) {
 void fdc_set_hd(FDC* fdc, int hd) {
 	fdc->hd = !!hd;
 	fdc->bytedelay = hd ? 16000 : 32000;
-//	flp_set_hd(fdc->flop[0], hd);
-//	flp_set_hd(fdc->flop[1], hd);
-//	flp_set_hd(fdc->flop[2], hd);
-//	flp_set_hd(fdc->flop[3], hd);
 }
 
 // BDI (VG93)
@@ -72,7 +69,6 @@ int bdiGetPort(int port) {
 int bdiIn(DiskIF* dif, int port, int* res, int dos) {
 	if (!dos) return 0;
 	port = bdiGetPort(port);
-//	printf("in BDI port %.2X\n",port);
 	if (port == 0) {
 		return 0;
 	} else if (port == BDI_SYS) {
@@ -126,7 +122,6 @@ int pdosGetPort(int p) {
 int pdosIn(DiskIF* dif, int port, int* res, int dos) {
 	port = pdosGetPort(port);
 	if (port < 0) return 0;
-//	printf("in %.4X\n",port);
 	*res = uRead(dif->fdc, port);
 	return 1;
 }
@@ -139,27 +134,12 @@ int pdosOut(DiskIF* dif, int port, int val, int dos) {
 }
 
 void pdosReset(DiskIF* dif) {
-//	dif->inten = 0;
-//	dif->lirq = 0;
 	uReset(dif->fdc);
 }
 
 // TODO: interrupt on flp ready signal changed (on a disk change)
 void pdosSync(DiskIF* dif, int ns) {
 	dhwSync(dif, ns);
-/*
-	if (dif->fdc->flp->dwait > 0) {
-		dif->fdc->flp->dwait -= ns;
-		if (dif->fdc->flp->dwait < 0) {
-			dif->fdc->flp->dwait = 0;
-			if (dif->fdc->flp->door != dif->fdc->flp->insert) {
-				dhw_irq(IRQ_FDD_RDY, dif);
-				dif->fdc->flp->door = dif->fdc->flp->insert;
-//				printf("insert:%i\tdoor:%i\n",dif->fdc->flp->insert,dif->fdc->flp->door);
-			}
-		}
-	}
-*/
 }
 
 // pc (i8272 = upd765)
@@ -252,8 +232,21 @@ int dpcOut(DiskIF* dif, int port, int val, int dos) {
 void dpc_irq(DiskIF* dif, int id) {
 	switch(id) {
 		case IRQ_FDD_RDY:			// NOTE: for 1st fdc only ?
-			dif->fdc->sr0 &= 0x1f;
-			dif->fdc->sr0 |= 0xc0;		// 110xxxxx: ready changed
+			printf("dpc_irq %i\n", id);
+			dif->fdc->sr0 = 0xc0;		// 110xxxxx: ready changed
+			// b3: !rdy
+			// b2: hd load
+			// b0,1: drive nr
+			for (int n = 0; n < 4; n++) {
+				if (dif->flp[n]->rdychg) {
+					dif->flp[n]->rdychg = 0;
+					dif->fdc->sr0 |= n & 3;
+					if (!dif->flp[n]->rdy)
+						dif->fdc->sr0 |= 8;
+					n = 4;
+				}
+			}
+			dif->fdc->rdychg = 1;
 			dif->fdc->xirq(dif->fdc->irqn, dif->fdc->xptr);
 			dif->flpch = 1;
 			break;
@@ -414,6 +407,10 @@ void difDestroy(DiskIF* dif) {
 
 void difReset(DiskIF* dif) {
 	dif->inten = 1;
+	dif->flp[0]->rdychg = 0;
+	dif->flp[1]->rdychg = 0;
+	dif->flp[2]->rdychg = 0;
+	dif->flp[3]->rdychg = 0;
 	dif->hw->reset(dif);
 }
 

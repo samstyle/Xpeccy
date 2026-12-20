@@ -203,7 +203,6 @@ void ucalib02(FDC* fdc) {
 	fdc->srz[fdc->flp->id & 3] = fdc->sr0;
 	fdc->pcn[fdc->flp->id & 3] = fdc->flp->trk;
 	uInt(fdc);
-	fdc->seekend = 1;
 	fdc->pos++;
 }
 
@@ -847,37 +846,28 @@ void upd_end_seek(FDC* fdc, int drv) {
 	fdc->pos++;
 }
 
+// NOTE: on RDY changed 08 is valid command
 void usint00(FDC* fdc) {
 	fdc->intr = 0;
-#if 1
 	if (fdc->state & 1) {upd_end_seek(fdc, 0);
 	} else if (fdc->state & 2) {upd_end_seek(fdc, 1);
 	} else if (fdc->state & 4) {upd_end_seek(fdc, 2);
 	} else if (fdc->state & 8) {upd_end_seek(fdc, 3);
-	} else if (fdc->upd) {				// no drives after seek, invalid
+	} else if (fdc->rdychg) {		// rdy changed case
+		fdc->rdychg = 0;
+		fdc->resBuf[0] = fdc->sr0;
+		fdc->resBuf[1] = fdc->trk;
+		uResp(fdc, 2, 0);
+		fdc->pos++;
+	} else if (fdc->upd) {			// no drives after seek, invalid
 		fdc->plan = uInvalid;
 		fdc->pos = 0;
 	} else {				// it seems, i8272 doesn't count this command as invalid if no seek states
-//		fdc->state &= 0xf0;
 		fdc->resBuf[0] = fdc->sr0;
 		fdc->resBuf[1] = fdc->trk;
 		uResp(fdc, 2, 0);		// no int on response/reset interrupt
-//		fdc->seekend = 0;
 		fdc->pos++;
 	}
-#else
-	if (!fdc->seekend && fdc->upd) {
-		fdc->plan = uInvalid;
-		fdc->pos = 0;
-	} else {
-		fdc->state &= 0xf0;		// clear b0..3 of main status register
-		fdc->resBuf[0] = fdc->sr0;
-		fdc->resBuf[1] = fdc->trk;
-		uResp(fdc, 2, 0);		// no int on response/reset interrupt
-		fdc->seekend = 0;
-		fdc->pos++;
-	}
-#endif
 }
 
 static fdcCall uSenseInt[] = {&uwargs,&usint00,&uTerm};
@@ -998,7 +988,6 @@ void uReset(FDC* fdc) {
 	fdc->hut = 0;
 	fdc->resCnt = 0;
 	fdc->resPos = 0;
-	fdc->seekend = 0;
 	for (int i = 0; i < 4; i++) {
 		fdc->srz[i] = 0x00;
 		fdc->pcn[i] = 0x00;

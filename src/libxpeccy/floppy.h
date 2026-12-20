@@ -44,6 +44,7 @@ typedef struct {
 	unsigned changed:1;	// disk is changed
 	unsigned index:1;	// disk index impulse
 	unsigned rdy:1;		// = insert & door & motor
+	unsigned rdychg:1;
 
 	int dwait;		// delay between disk inserting and door closing
 	unsigned rd:1;
