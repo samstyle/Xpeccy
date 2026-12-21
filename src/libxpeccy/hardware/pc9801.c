@@ -739,7 +739,7 @@ int pc98xx_gra_rd(Computer* comp, int adr) {
 		case 0:		// a0,a2
 		case 1: res = upd7220_rd(comp->vid, comp->vid->u7220b, adr); break;
 		case 2:		// a4
-			res = comp->vid->vidPage;
+			res = comp->vid->vidPage & 1;
 			break;
 		case 3:		// a6
 			res = comp->regA6;
@@ -760,12 +760,13 @@ xColor col_conv(int val) {
 	return col;
 }
 
+// NOTE: 8col palette is NOT a part of 16col palette
 void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 	adr = (adr >> 1) & 7;
 	switch(adr) {
 		case 0:					// a0,a2
 		case 1: upd7220_wr(comp->vid, comp->vid->u7220b, adr, val); break;
-		case 2:	comp->vid->vidPage = val;	// a4
+		case 2:	comp->vid->vidPage = val & 1;	// a4
 			break;
 		case 3:	comp->regA6 = val;		// a6
 			break;
@@ -773,29 +774,29 @@ void pc98xx_gra_wr(Computer* comp, int adr, int val) {
 		case 4: if (comp->vid->vbuf & 8) {		// a8
 				comp->regCol = val & 15;
 			} else {
-				vid_set_col(comp->vid, 7, col_conv(val));
-				vid_set_col(comp->vid, 3, col_conv(val >> 4));
+				vid_set_col(comp->vid, 0x17, col_conv(val));
+				vid_set_col(comp->vid, 0x13, col_conv(val >> 4));
 			}
 			break;
 		case 5: if (comp->vid->vbuf & 8) {		// aa
-				vid_set_green(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+				vid_set_green(comp->vid, comp->regCol & 0x0f, ((val & 0x0f) << 4) | (val & 0x0f));;
 			} else {
-				vid_set_col(comp->vid, 5, col_conv(val));
-				vid_set_col(comp->vid, 1, col_conv(val >> 4));
+				vid_set_col(comp->vid, 0x15, col_conv(val));
+				vid_set_col(comp->vid, 0x11, col_conv(val >> 4));
 			}
 			break;
 		case 6: if (comp->vid->vbuf & 8) {		// ac
-				vid_set_red(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+				vid_set_red(comp->vid, comp->regCol & 0x0f, ((val & 0x0f) << 4) | (val & 0x0f));
 			} else {
-				vid_set_col(comp->vid, 6, col_conv(val));
-				vid_set_col(comp->vid, 2, col_conv(val >> 4));
+				vid_set_col(comp->vid, 0x16, col_conv(val));
+				vid_set_col(comp->vid, 0x12, col_conv(val >> 4));
 			}
 			break;
 		case 7: if (comp->vid->vbuf & 8) {		// ae
-				vid_set_blue(comp->vid, comp->regCol & 0x0f, (val & 0x0f) << 4);
+				vid_set_blue(comp->vid, comp->regCol & 0x0f, ((val & 0x0f) << 4) | (val & 0x0f));
 			} else {
-				vid_set_col(comp->vid, 4, col_conv(val));
-				vid_set_col(comp->vid, 0, col_conv(val >> 4));
+				vid_set_col(comp->vid, 0x14, col_conv(val));
+				vid_set_col(comp->vid, 0x10, col_conv(val >> 4));
 			}
 			break;
 	}

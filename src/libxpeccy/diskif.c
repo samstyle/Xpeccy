@@ -111,6 +111,7 @@ void uReset(FDC*);
 unsigned char uRead(FDC*, int);
 void uWrite(FDC*, int, unsigned char);
 void uTCount(FDC*);
+void uSync(FDC*, int);
 
 int pdosGetPort(int p) {
 	int port = -1;
@@ -230,9 +231,9 @@ int dpcOut(DiskIF* dif, int port, int val, int dos) {
 }
 
 void dpc_irq(DiskIF* dif, int id) {
+/*
 	switch(id) {
 		case IRQ_FDD_RDY:			// NOTE: for 1st fdc only ?
-			printf("dpc_irq %i\n", id);
 			dif->fdc->sr0 = 0xc0;		// 110xxxxx: ready changed
 			// b3: !rdy
 			// b2: hd load
@@ -251,6 +252,7 @@ void dpc_irq(DiskIF* dif, int id) {
 			dif->flpch = 1;
 			break;
 	}
+*/
 }
 
 void dpc_term(DiskIF* dif) {
@@ -295,6 +297,7 @@ int p98out(DiskIF* dif, int port, int val, int dos) {
 
 void p98sync(DiskIF* dif, int ns) {
 	fdcSync(dif->fdc, ns);
+	uSync(dif->fdc, ns);
 }
 
 // bk

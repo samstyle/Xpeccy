@@ -840,7 +840,9 @@ static fdcCall uInvalid[] = {&uwargs,&uinv00,&uTerm};
 void upd_end_seek(FDC* fdc, int drv) {
 	drv &= 3;
 	fdc->state &= ~(1 << drv);			// reset bit
-	fdc->resBuf[0] = fdc->srz[drv];			// sr0
+	fdc->resBuf[0] = fdc->srz[drv] & 0xf8;		// sr0
+	fdc->resBuf[0] |= (drv & 3);			// b0,1 sr0 is drive nr
+	fdc->resBuf[0] |= (fdc->hd << 2);		// b2 is head nr
 	fdc->resBuf[1] = fdc->pcn[drv];
 	uResp(fdc, 2, 0);
 	fdc->pos++;
@@ -853,12 +855,13 @@ void usint00(FDC* fdc) {
 	} else if (fdc->state & 2) {upd_end_seek(fdc, 1);
 	} else if (fdc->state & 4) {upd_end_seek(fdc, 2);
 	} else if (fdc->state & 8) {upd_end_seek(fdc, 3);
-	} else if (fdc->rdychg) {		// rdy changed case
+/*	} else if (fdc->rdychg) {		// rdy changed case
 		fdc->rdychg = 0;
 		fdc->resBuf[0] = fdc->sr0;
 		fdc->resBuf[1] = fdc->trk;
 		uResp(fdc, 2, 0);
 		fdc->pos++;
+*/
 	} else if (fdc->upd) {			// no drives after seek, invalid
 		fdc->plan = uInvalid;
 		fdc->pos = 0;
@@ -991,10 +994,25 @@ void uReset(FDC* fdc) {
 	for (int i = 0; i < 4; i++) {
 		fdc->srz[i] = 0x00;
 		fdc->pcn[i] = 0x00;
+		fdc->rdy[i] = 0;
 	}
 	fdc->flp = fdc->flop[0];
 	// TODO:check this
 	fdc->intr = 0;		// ibm bios want interrupt after reset
 	uInt(fdc);
 	fdc->sr0 = 0xc0;	// and b7,6=11 in sr0
+}
+
+// NOTE: check period is ~1ms
+void uSync(FDC* fdc, int ns) {
+	if (!fdc->idle) return;
+	for (int i = 0; i < 4; i++) {
+		if (fdc->flop[i]->rdy ^ fdc->rdy[i]) {
+			fdc->rdy[i] = fdc->flop[i]->rdy;
+			fdc->sr0 = 0xc0 | (i & 3);
+			fdc->sr0 |= (fdc->hd << 2);
+			fdc->xirq(fdc->irqn, fdc->xptr);
+			i = 4;
+		}
+	}
 }

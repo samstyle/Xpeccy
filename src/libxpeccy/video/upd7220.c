@@ -492,7 +492,8 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					if (pln1 & chr.l) fc |= 2;
 					if (pln2 & chr.l) fc |= 4;
 					if (pln3 & chr.l) fc |= 8;
-					fc &= vid->vbuf;
+					//fc &= vid->vbuf;
+					if (vid->vbuf == 7) fc = (fc & 7) | 0x10;	// 8col mode uses 8col palette
 					buf[pos++] = fc;
 					//buf[pos++] = fc;
 					chr.l >>= 1;
@@ -551,14 +552,13 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					}
 				}
 
+				fc |= 0x10;		// use 8col palette
 				if (atr & 4) {				// reverse: 1 - bgc=fc, fgc=0; 0 - bgc=transparent, fgc=fc
 					for (j = 0; j < 8; j++) {
-						cadr = (cdat & 0x80) ? 0 : fc;
+						cadr = (cdat & 0x80) ? 0x10 : fc;
 						buf[pos++] = cadr;
-						//buf[pos++] = cadr;
 						if (upd->aw == 40) {
 							buf[pos++] = cadr;
-							//buf[pos++] = cadr;
 						}
 						cdat <<= 1;
 					}
@@ -566,10 +566,8 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					for (j = 0; j < 8; j++) {
 						if (cdat & 0x80) {
 							buf[pos++] = fc;
-							//buf[pos++] = fc;
 							if (upd->aw == 40) {
 								buf[pos++] = fc;
-								//buf[pos++] = fc;
 							}
 						} else {
 							pos+=1;
@@ -579,12 +577,11 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					}
 				}
 				adr += 2;								// next char
-				// if (upd->cpl == 40) adr += 2;
 				adr &= 0x1fff;
 			}
 		}
 		upd->cl++;
-		if (upd->cl >= 16) { //vid->regCharHeight) {
+		if (upd->cl >= 16) {
 			upd->cl = 0;
 			upd->lc++;
 		}

@@ -82,7 +82,7 @@ int flp_check_marker(Floppy* flp, int hd) {
 
 // TODO: move disk spinning here (if motor is on)
 void flp_sync(Floppy* flp, int ns) {
-	int oldrdy = flp->rdy;
+//	int oldrdy = flp->rdy;
 	if (flp->dwait > 0) {
 		flp->dwait -= ns;
 		if (flp->dwait < 0) {
@@ -93,10 +93,10 @@ void flp_sync(Floppy* flp, int ns) {
 		}
 	}
 	flp->rdy = flp->insert && flp->door && flp->motor;
-	if (oldrdy ^ flp->rdy) {
-		flp->rdychg = 1;
-		flp->xirq(IRQ_FDD_RDY, flp->xptr);
-	}
+//	if (oldrdy ^ flp->rdy) {
+//		flp->rdychg = 1;
+//		flp->xirq(IRQ_FDD_RDY, flp->xptr);
+//	}
 }
 
 void flpStep(Floppy* flp, int dir) {
@@ -346,10 +346,10 @@ void flpFillFields(Floppy* flp,int tr, int flag) {
 // if path is NULL, insert new unformatted disk
 // for uPD765: RDY state changed -> interrupt
 void flp_insert(Floppy* flp, const char* path) {
-	if (flp->rdy) {
-		flp->rdy = 0;
-		flp->xirq(IRQ_FDD_RDY, flp->xptr);	// ejected
-	}
+//	if (flp->rdy) {
+//		flp->rdy = 0;
+//		flp->xirq(IRQ_FDD_RDY, flp->xptr);	// ejected
+//	}
 	flp->insert = 1;
 	flp->door = 0;
 	flp->dwait = 5e8;	// door will be closing after .5 sec (and interrupt)
@@ -360,7 +360,7 @@ void flp_insert(Floppy* flp, const char* path) {
 
 void flp_eject(Floppy* flp) {
 	flp_set_path(flp, NULL);
-	flp->xirq(IRQ_FDD_RDY, flp->xptr);	// rdy 1->0
+//	flp->xirq(IRQ_FDD_RDY, flp->xptr);	// rdy 1->0
 	flp->door = 0;
 	flp->insert = 0;
 }

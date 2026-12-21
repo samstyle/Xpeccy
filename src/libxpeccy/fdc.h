@@ -51,7 +51,7 @@ struct FDC {
 	const int id;
 	unsigned brk:1;		// signal for debug
 	unsigned upd:1;		// 1 if uPD765, 0 if i8272
-	unsigned rdychg:1;	// uPD765: get 'rdy changed' from floppy
+//	unsigned rdychg:1;	// uPD765: get 'rdy changed' from floppy
 	unsigned irq:1;		// VG93:irq ; uPD765:exec
 	unsigned drq:1;		// 1:data request
 	unsigned dir:1;		// drq dir: 0 - cpu->fdc; 1 - fdc->cpu
@@ -111,6 +111,7 @@ struct FDC {
 	unsigned char sr0,sr1,sr2,sr3;		// status registers
 	unsigned char srz[4];			// sr0 for each drive
 	unsigned char pcn[4];			// trk for each drive
+	bool rdy[4];				// rdy for each drive
 
 	Sector slst[64];
 	int scnt;
