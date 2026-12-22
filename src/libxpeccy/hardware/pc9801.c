@@ -303,14 +303,14 @@ void pc98xx_mem_map(Computer* comp) {
 
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
-	comp->DIPSW2 = 0x23;	// b2:40cpl
+	comp->DIPSW2 = 0x03;	// b2:40cpl; b5:disable hdd
 	comp->DIPSW3 = 0x22;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
 	comp->portC = 0xff;
 	comp->flgVSync = 1;	// disabled
 	comp->flgA20 = 1;	// unmask A20
-	comp->flgRomIPL = 0;
+	comp->flgRomIPL = 1;
 	comp->flgMIE = 0;
 	comp->mouse->ns = 0;
 	comp->regKBDs = 0;
@@ -1169,7 +1169,7 @@ void pc98xx_hdd_wr(Computer* comp, int adr, int val) {
 	} else {
 		// wr data. TODO: to scsi controller
 	}
-	printf("ide wr %i,%.2X\n",(adr >> 1) & 1,val);
+	printf("hdd wr %i,%.2X\n",(adr >> 1) & 1,val);
 }
 
 int pc98xx_hdd_rd(Computer* comp, int adr) {
@@ -1190,7 +1190,7 @@ int pc98xx_hdd_rd(Computer* comp, int adr) {
 	} else {
 		// rd data from scsi controller
 	}
-	printf("ide rd %i\n", (adr >> 1) & 1);
+	printf("hdd rd %i\n", (adr >> 1) & 1);
 	return res;
 }
 

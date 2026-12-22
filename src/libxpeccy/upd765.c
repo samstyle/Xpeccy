@@ -74,7 +74,7 @@ void uResp(FDC* fdc, int len, int ie) {
 
 void uSetDrive(FDC* fdc) {
 	fdc->flp = fdc->flop[fdc->comBuf[0] & 3];
-	fdc->trk = fdc->flp->trk;		// or fdc->pcn[drive] ?
+	fdc->trk = fdc->flp->trk;
 	fdc->side = !!(fdc->comBuf[0] & 4);
 	fdc->sr0 &= 0xf8;
 	fdc->sr0 |= fdc->comBuf[0] & 7;	// hd & drive
@@ -842,7 +842,7 @@ void upd_end_seek(FDC* fdc, int drv) {
 	fdc->state &= ~(1 << drv);			// reset bit
 	fdc->resBuf[0] = fdc->srz[drv] & 0xf8;		// sr0
 	fdc->resBuf[0] |= (drv & 3);			// b0,1 sr0 is drive nr
-	fdc->resBuf[0] |= (fdc->hd << 2);		// b2 is head nr
+	fdc->resBuf[0] |= (fdc->side << 2);		// b2 is head nr
 	fdc->resBuf[1] = fdc->pcn[drv];
 	uResp(fdc, 2, 0);
 	fdc->pos++;
@@ -855,13 +855,12 @@ void usint00(FDC* fdc) {
 	} else if (fdc->state & 2) {upd_end_seek(fdc, 1);
 	} else if (fdc->state & 4) {upd_end_seek(fdc, 2);
 	} else if (fdc->state & 8) {upd_end_seek(fdc, 3);
-/*	} else if (fdc->rdychg) {		// rdy changed case
+	} else if (fdc->rdychg) {		// rdy changed case
 		fdc->rdychg = 0;
 		fdc->resBuf[0] = fdc->sr0;
 		fdc->resBuf[1] = fdc->trk;
 		uResp(fdc, 2, 0);
 		fdc->pos++;
-*/
 	} else if (fdc->upd) {			// no drives after seek, invalid
 		fdc->plan = uInvalid;
 		fdc->pos = 0;
@@ -997,8 +996,7 @@ void uReset(FDC* fdc) {
 		fdc->rdy[i] = 0;
 	}
 	fdc->flp = fdc->flop[0];
-	// TODO:check this
-	fdc->intr = 0;		// ibm bios want interrupt after reset
+	fdc->intr = 0;		// uPD765 sends INT on start
 	uInt(fdc);
 	fdc->sr0 = 0xc0;	// and b7,6=11 in sr0
 }
@@ -1010,7 +1008,9 @@ void uSync(FDC* fdc, int ns) {
 		if (fdc->flop[i]->rdy ^ fdc->rdy[i]) {
 			fdc->rdy[i] = fdc->flop[i]->rdy;
 			fdc->sr0 = 0xc0 | (i & 3);
-			fdc->sr0 |= (fdc->hd << 2);
+			if (fdc->side) fdc->sr0 |= 4;
+			if (!fdc->rdy[i]) fdc->sr0 |= 8;
+			fdc->rdychg = 1;
 			fdc->xirq(fdc->irqn, fdc->xptr);
 			i = 4;
 		}

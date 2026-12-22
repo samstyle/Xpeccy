@@ -391,7 +391,7 @@ DiskIF* difCreate(int type, cbirq cb, void* p) {
 	dif->fdc = fdc_create(cb, p);
 	fdc_set_irqn(dif->fdc, IRQ_FDC, IRQ_FDC_RD, IRQ_FDC_WR);
 	for (int i = 0; i < 4; i++) {
-		dif->flp[i] = flpCreate(i, dhw_irq, dif);
+		dif->flp[i] = flpCreate(i, dhw_irq, dif);		// NOTE: flp doesn't send signals from now
 		dif->fdc->flop[i] = dif->flp[i];
 	}
 	dif->fdc->flp = dif->fdc->flop[0];
