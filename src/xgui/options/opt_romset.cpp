@@ -53,9 +53,8 @@ int xRomsetModel::columnCount(const QModelIndex& idx) const {
 
 int xRomsetModel::rowCount(const QModelIndex& idx) const {
 	if (idx.isValid()) return 0;
-	return rset->roms.size() + 4;
+	return rset->roms.size() + 6;
 }
-
 
 QVariant xRomsetModel::headerData(int sect, Qt::Orientation ori, int role) const {
 	QVariant res;
@@ -87,7 +86,17 @@ QVariant xRomsetModel::data(const QModelIndex& idx, int role) const {
 				case 0:
 					if (row < rlsz) {
 						res = "ROM";
-					} else if (row == rlsz) {
+					} else switch (row - rlsz) {
+						case 0: res = "GS"; break;
+						case 1: res = "Font"; break;
+						case 2: res = "VGA"; break;
+						case 3: res = "SND"; break;
+						case 4: res = "FDC"; break;
+						case 5: res = "HDC"; break;
+						default: res = "???"; break;
+					}
+					/*
+					if (row == rlsz) {
 						res = "GS";
 					} else if (row == rlsz+1) {
 						res = "Font";
@@ -95,12 +104,26 @@ QVariant xRomsetModel::data(const QModelIndex& idx, int role) const {
 						res = "VGA";
 					} else if (row == rlsz+3) {
 						res = "SND";
+					} else if (row == rlsz+4) {
+						res = "FDC";
+					} else if (row == rlsz+5) {
+						res = "HDC";
 					}
+					*/
 					break;
 				case 1:
 					if (row < rlsz) {
 						res = QString(rset->roms[row].name.c_str());
-					} else if (row == rlsz) {
+					} else switch (row - rlsz) {
+						case 0: res = QString(rset->gsFile.c_str()); break;
+						case 1: res = QString(rset->fntFile.c_str()); break;
+						case 2: res = QString(rset->vBiosFile.c_str()); break;
+						case 3: res = QString(rset->sBiosFile.c_str()); break;
+						case 4: res = QString(rset->fBiosFile.c_str()); break;
+						case 5: res = QString(rset->hBiosFile.c_str()); break;
+					}
+					/*
+					if (row == rlsz) {
 						res = QString(rset->gsFile.c_str());
 					} else if (row == rlsz+1) {
 						res = QString(rset->fntFile.c_str());
@@ -109,6 +132,7 @@ QVariant xRomsetModel::data(const QModelIndex& idx, int role) const {
 					} else if (row == rlsz+3) {
 						res = QString(rset->sBiosFile.c_str());
 					}
+					*/
 					break;
 				case 2:
 					if (row >= rlsz) break;

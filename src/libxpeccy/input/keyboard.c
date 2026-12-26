@@ -528,6 +528,7 @@ unsigned long add_msb(unsigned long code, unsigned long bt) {
 // TODO: remember all pressed keys, delete on release, do proper release on releaseAll (with sending codes)
 void kbd_ibm_press(Keyboard* kbd, keyEntry* kent, int code) {
 	if (kbd->lock) return;
+	if (code == 0) return;
 	kbd->outbuf = add_msb(kbd->outbuf, code);
 	kbd->kent = *kent;
 	kbd->per = kbd->kdel;

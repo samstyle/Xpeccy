@@ -52,6 +52,8 @@
 #define flgA20	flag[3]		// A20 mask on
 #define flgRomIPL flag[4]	// 1:IPL(bios) on E8000..FFFFF, 0:ITF(bootloader)
 #define flgMIE	flag[5]		// mouse timer int enabled
+#define flgHDR	flag[6]		// ready to read hdd data through dma
+#define flgHDW	flag[7]		// ready to write hdd data through dma
 
 #include "../spectrum.h"
 
@@ -207,6 +209,20 @@ int pc98xx_snd_mrd(int adr, void* p) {
 	return tsReadRom(comp->ts, adr & 0x3fff);
 }
 
+int pc98xx_fdc_mrd(int adr, void* p) {
+	Computer* comp = p;
+	adr &= 0xfff;
+	if ((comp->dif->rom == NULL) || (adr >= comp->dif->romsz)) return 0xff;
+	return comp->dif->rom[adr];
+}
+
+int pc98xx_hdc_mrd(int adr, void* p) {
+	Computer* comp = p;
+	adr &= 0xfff;
+	if ((comp->ide->rom == NULL) || (adr >= comp->ide->romsz)) return 0xff;
+	return comp->ide->rom[adr];
+}
+
 // adr bus width 20 bit
 // max.adr = FFFFF (1MB)
 // page size = 4096 bytes
@@ -288,6 +304,8 @@ void pc98xx_mem_map(Computer* comp) {
 
 	memSetBank(comp->mem, 0xc0, MEM_EXT, 0, MEM_128K, NULL, NULL, comp);			// expand roms (128K), reserved
 	memSetBank(comp->mem, 0xcc, MEM_ROM, 1, MEM_16K, pc98xx_snd_mrd, NULL, comp);		// sound.rom (16K)
+	memSetBank(comp->mem, 0xd0, MEM_ROM, 2, MEM_4K, pc98xx_fdc_mrd, NULL, comp);		// 2hdif.rom (4K)
+	memSetBank(comp->mem, 0xd8, MEM_ROM, 3, MEM_4K, pc98xx_hdc_mrd, NULL, comp);		// sasi.rom (4K)
 
 	memSetBank(comp->mem, 0xe0, MEM_EXT, 0, MEM_32K, pc98xx_vex_rd, pc98xx_vex_wr, comp);	// video ram (32K)
 	if (comp->flgRomIPL) {
@@ -1143,55 +1161,41 @@ void pc98xx_c0_wr(Computer* comp, int adr, int val) {
 
 }
 
-// 80,82 - HDD controller (uPD7261 ?)
+// 80,82 - HDD controller (SASI:uPD7261)
 // cpu.a1 = ctrl.a0
-// a0 = 0: rd/wr controller data
-// a0 = 1:
-// wr	b0: INTE = interrupt enable
-//	b1: DMAE = dma enable
-//	b3: RST = reset (1->0)
-//	b5: SEL = select
-//	b6: NRDSW = 0:read switch, 1:read status
-//	b7: (ext.only) CHEN = data bus out enable
-// rd:	if (ctrl.b6 == 0) read sw1..sw8
-//	if (ctrl.b6 == 1)
-//		b0: INT
-//		b2: IXO	0:in, 1:out
-//		b3: CXD 0:command, 1:data
-//		b4: MSG
-//		b5: BSY
-//		b6: (external only) ACK
-//		b7: REQ
 
 void pc98xx_hdd_wr(Computer* comp, int adr, int val) {
-	if (adr & 2) {
-		comp->regHDDCtrl = val;
-	} else {
-		// wr data. TODO: to scsi controller
-	}
-	printf("hdd wr %i,%.2X\n",(adr >> 1) & 1,val);
+	ideOut(comp->ide, adr, val ,0);
+//	printf("%X hdd wr %.2X,%.2X\n",comp->cpu->cs.base+comp->cpu->oldpc,adr,val);
 }
 
 int pc98xx_hdd_rd(Computer* comp, int adr) {
 	int res = -1;
-	if (adr & 2) {
-		if (comp->regHDDCtrl & 0x40) {
-			// status
-			// b0: int9
-			// b2: i/o
-			// b3: c/d
-			// b4: msg
-			// b5: bsy
-			// b6: ack
-			// b7: req
-		} else {
-			// switches
-		}
-	} else {
-		// rd data from scsi controller
-	}
-	printf("hdd rd %i\n", (adr >> 1) & 1);
+	ideIn(comp->ide, adr, &res, 0);
+//	printf("%X hdd rd %.2X = %.2X\n",comp->cpu->cs.base+comp->cpu->oldpc,adr,res);
 	return res;
+}
+
+int pc98_dma_hdd_rd(void* p, int* f) {
+	Computer* comp = p;
+	int r = -1;
+	if (comp->flgHDR) {
+		*f = ideIn(comp->ide, 0x80, &r, 0);
+	} else {		// not ready yet
+		*f = 0;
+	}
+	return r;
+}
+
+void pc98_dma_hdd_wr(int v, void* p, int* f) {
+	*f = 1;
+}
+
+void pc98_dma_hdd_tc(void* p) {
+	Computer* comp = p;
+	comp->flgHDR = 0;
+	comp->flgHDW = 0;
+	ide_tc(comp->ide);
 }
 
 // fm sound (Yamaha 2203)
@@ -1383,6 +1387,7 @@ void pc98xx_mwr(Computer* comp, int adr, int val) {
 int pc98xx_ack(Computer* comp) {
 	int t = pic_ack(comp->mpic);
 	if (t < 0) t = pic_ack(comp->spic);
+//	printf("ack %X\n", t);
 	return t;
 }
 
@@ -1393,6 +1398,7 @@ int pc98xx_ack(Computer* comp) {
 // rs232: master.irq4 (int 0c)
 // slave pic: master.irq7
 // printer: slave.irq0 (int 10h)
+// sasi: salve.irq1 (int 11h)
 // fdc (640KB): slave.irq2 (int 12h)
 // fdc (1MB): slave.irq3 (int 13h)
 // fm: slave.irq4 (int 14h)
@@ -1431,6 +1437,9 @@ void pc98xx_irq(Computer* comp, int id) {
 			// see regSND14 b7,6
 			pic_int(comp->spic, 4);		// slave.irq4 when (ym2203.reg0E & C0 == C0)
 			break;
+		case IRQ_SASI: pic_int(comp->spic, 1); break;
+		case IRQ_SASI_DMAR: comp->flgHDR = 1; break;
+		case IRQ_SASI_DMAW: comp->flgHDW = 1; break;
 	}
 }
 
@@ -1479,12 +1488,17 @@ void pc98xx_init(Computer* comp) {
 	flp_set_hd(comp->dif->flp[1], 1);
 	flp_set_hd(comp->dif->flp[2], 1);
 	flp_set_hd(comp->dif->flp[3], 1);
+	// hdc
+	ide_set_type(comp->ide, IDE_UPD7261);
 	// pit
 	pit_set_frq(comp->pit, 2.4576);
 	// dma
 	dma_set_cb(comp->dma1, pc98_dma_mrd, pc98_dma_mwr);					// mrd/mwr callbacks
+	dma_set_chan(comp->dma1, 0, pc98_dma_hdd_rd, pc98_dma_hdd_wr, pc98_dma_hdd_tc);
 	dma_set_chan(comp->dma1, 2, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch2: 1mb fdc
 	dma_set_chan(comp->dma1, 3, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch3: 640kb fdc (same one)
+	comp->dma1->ch[2].blk = 1;
+	comp->dma1->ch[3].blk = 1;
 	// ym2203
 	chip_set_xdev(comp->ts->chipA, snd_ext_rd, snd_ext_wr, comp);		// reg 14/15 reads
 }

@@ -11,7 +11,6 @@ PIC* pic_create(int n, cbirq ci, void* p) {
 	PIC* pic = (PIC*)malloc(sizeof(PIC));
 	if (pic) {
 		memset(pic, 0, sizeof(PIC));
-		// pic->master = m ? 1 : 0;
 		pic->irqn = n;
 		pic->xirq = ci;
 		pic->xptr = p;
@@ -51,7 +50,7 @@ int pic_check_irr(PIC* pic) {
 			} else if (pic->irr & msk) {		// input signal present
 				if (!(pic->imr & msk)) {	// not masked
 					pic->num = lin;
-					if (pic->icw3 & msk) {		// slave pic on this line
+					if ((pic->icw4 & 4) && (pic->icw3 & msk)) {		// slave pic on this line (master only)
 						pic->vec = -1;
 					} else {
 						pic->vec = (pic->icw2 & 0xf8) | lin;
@@ -111,12 +110,12 @@ int pic_ack(PIC* pic) {
 	// BUUUUUT find isr bit with highest priority
 	int n = pic_get_line(pic);
 	if (n > 7) return -1;			// not found
-	if (0 || (pic->icw4 & 2)) {		// automatic eoi
+	if (pic->icw4 & 2) {		// automatic eoi
 		pic_eoi(pic, n);
 		if (pic->rot) pic_rotate(pic, n);	// rotate priority (set num+1 as top prior)
 	}
-	if (pic->icw3 & (1 << n)) {
-		return -1;	// slave
+	if ((pic->icw4 & 4) && (pic->icw3 & (1 << n))) {
+		return -1;	// slave (master only)
 	}
 	return (pic->icw2 & 0xf8) | (n & 7);
 }

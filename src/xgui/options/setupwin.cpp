@@ -1107,30 +1107,36 @@ typedef struct {
 	int hwid;
 	std::string gsf;
 	std::string fnf;
+	std::string vbf;
+	std::string sbf;
+	std::string fbf;
+	std::string hbf;
 	xRomFile lst[8];
 } xRomPreset;
 
 static xRomPreset presets[] = {
-	{HW_ZX48, "gs105a.rom", "", {{"1982.rom",0,0,0},{"trdos503.rom",0,0,16},{"",0,0,0}}},
-	{HW_PENT, "gs105a.rom", "", {{"pentagon.rom",0,0,0},{"trdos503.rom",0,0,48},{"",0,0,0}}},
-	{HW_P1024, "gs105a.rom", "", {{"glukpen.rom",0,0,0},{"",0,0,0}}},
-	{HW_SCORP, "gs105a.rom", "", {{"scorpion.rom",0,0,0},{"",0,0,0}}},
-	{HW_PLUS2, "", "", {{"plus2a.rom",0,0,0},{"",0,0,0}}},
-	{HW_PLUS3, "", "", {{"plus3-41.rom",0,0,0},{"",0,0,0}}},
-	{HW_ATM2, "gs105a.rom", "SGEN.ROM", {{"xbios135.rom",0,0,0},{"",0,0,0}}},
-	{HW_PENTEVO, "gs105a.rom", "SGEN.ROM", {{"zxevo.rom",0,0,0},{"",0,0,0}}},
-	{HW_TSLAB, "gs105a.rom", "", {{"ts-bios.rom",0,0,0},{"",0,0,0}}},
-	{HW_PROFI, "gs105a.rom", "", {{"PROFI-P.ROM",0,0,0},{"",0,0,0}}},
-	{HW_PHOENIX, "gs105a.rom", "", {{"zxm_bios_5_03.rom",0,0,0},{"",0,0,0}}},
-	{HW_MSX, "", "", {{"MSX.ROM",0,0,0},{"",0,0,0}}},
-	{HW_MSX2, "", "", {{"msx2.rom",0,0,0},{"",0,0,0}}},
-	{HW_GBC, "", "", {{"GameBoyColorBIOS.rom",0,0,0},{"",0,0,0}}},
-	{HW_NES, "", "", {{"",0,0,0}}},
-	{HW_C64, "", "c64charset.rom", {{"commodore64.rom",0,0,0},{"",0,0,0}}},
-	{HW_BK0010, "", "", {{"MONIT10.ROM",0,0,0},{"BASIC10.ROM",0,0,8},{"",0,0,0}}},
-	{HW_BK0011M, "", "", {{"BAS11M_0.ROM",0,0,0},{"BAS11M_1.ROM",0,0,16},{"B11M_EXT.ROM",0,0,24},{"B11M_BOS.ROM",0,0,32},{"",0,0,0}}},
-	{HW_SPCLST, "", "", {{"specialist_boot2_1.rom",0,0,0},{"specialist_monitor2_2.rom",0,0,2},{"",0,0,0}}},
-	{HW_NULL, "", "", {{"",0,0,0}}}
+	{HW_ZX48, "gs105a.rom", "", "", "", "", "", {{"1982.rom",0,0,0},{"trdos503.rom",0,0,16},{"",0,0,0}}},
+	{HW_PENT, "gs105a.rom", "", "", "", "", "", {{"pentagon.rom",0,0,0},{"trdos503.rom",0,0,48},{"",0,0,0}}},
+	{HW_P1024, "gs105a.rom", "", "", "", "", "", {{"glukpen.rom",0,0,0},{"",0,0,0}}},
+	{HW_SCORP, "gs105a.rom", "", "", "", "", "", {{"scorpion.rom",0,0,0},{"",0,0,0}}},
+	{HW_PLUS2, "", "", "", "", "", "", {{"plus2a.rom",0,0,0},{"",0,0,0}}},
+	{HW_PLUS3, "", "", "", "", "", "", {{"plus3-41.rom",0,0,0},{"",0,0,0}}},
+	{HW_ATM2, "gs105a.rom", "SGEN.ROM", "", "", "", "", {{"xbios135.rom",0,0,0},{"",0,0,0}}},
+	{HW_PENTEVO, "gs105a.rom", "SGEN.ROM", "", "", "", "", {{"zxevo.rom",0,0,0},{"",0,0,0}}},
+	{HW_TSLAB, "gs105a.rom", "", "", "", "", "", {{"ts-bios.rom",0,0,0},{"",0,0,0}}},
+	{HW_PROFI, "gs105a.rom", "", "", "", "", "", {{"PROFI-P.ROM",0,0,0},{"",0,0,0}}},
+	{HW_PHOENIX, "gs105a.rom", "", "", "", "", "", {{"zxm_bios_5_03.rom",0,0,0},{"",0,0,0}}},
+	{HW_MSX, "", "", "", "", "", "", {{"MSX.ROM",0,0,0},{"",0,0,0}}},
+	{HW_MSX2, "", "", "", "", "", "", {{"msx2.rom",0,0,0},{"",0,0,0}}},
+	{HW_GBC, "", "", "", "", "", "", {{"GameBoyColorBIOS.rom",0,0,0},{"",0,0,0}}},
+	{HW_NES, "", "", "", "", "", "", {{"",0,0,0}}},
+	{HW_C64, "", "c64charset.rom", "", "", "", "", {{"commodore64.rom",0,0,0},{"",0,0,0}}},
+	{HW_BK0010, "", "", "", "", "", "", {{"MONIT10.ROM",0,0,0},{"BASIC10.ROM",0,0,8},{"",0,0,0}}},
+	{HW_BK0011M, "", "", "", "", "", "", {{"BAS11M_0.ROM",0,0,0},{"BAS11M_1.ROM",0,0,16},{"B11M_EXT.ROM",0,0,24},{"B11M_BOS.ROM",0,0,32},{"",0,0,0}}},
+	{HW_SPCLST, "", "", "", "", "", "", {{"specialist_boot2_1.rom",0,0,0},{"specialist_monitor2_2.rom",0,0,2},{"",0,0,0}}},
+	{HW_IBM_PC, "", "ibm/vga8x8_32.rom", "ibm/EGA.bin", "", "", "", {{"ibm/2tim001.rom"},{"",0,0,0}}},
+	{HW_PC9801, "", "pc9801/font.rom", "", "pc9801/sound.rom", "", "", {{"pc9801/pc9801f/urf.rom",0,0,0},{"pc9801/pc9801f/urm.rom",0,0,32},{"",0,0,0}}},
+	{HW_NULL, "", "", "", "", "", "", {{"",0,0,0}}}
 };
 
 void SetupWin::romPreset() {
@@ -1202,14 +1208,13 @@ void SetupWin::delRom() {
 	int sz = conf.rsList[idx].roms.size();
 	if (row < sz) {
 		conf.rsList[idx].roms.erase(conf.rsList[idx].roms.begin() + row);
-	} else if (row == sz) {
-		conf.rsList[idx].gsFile.clear();
-	} else if (row == sz+1) {
-		conf.rsList[idx].fntFile.clear();
-	} else if (row == sz+2) {
-		conf.rsList[idx].vBiosFile.clear();
-	} else if (row == sz+3) {
-		conf.rsList[idx].sBiosFile.clear();
+	} else switch(row - sz) {
+		case 0: conf.rsList[idx].gsFile.clear(); break;
+		case 1: conf.rsList[idx].fntFile.clear(); break;
+		case 2: conf.rsList[idx].vBiosFile.clear(); break;
+		case 3: conf.rsList[idx].sBiosFile.clear(); break;
+		case 4: conf.rsList[idx].fBiosFile.clear(); break;
+		case 5: conf.rsList[idx].hBiosFile.clear(); break;
 	}
 	rsmodel->fill(&conf.rsList[idx]);
 }
@@ -1226,14 +1231,13 @@ void SetupWin::editRom() {
 	int sz = conf.rsList[idx].roms.size();
 	if (row < sz) {
 		f = conf.rsList[idx].roms[row];
-	} else if (row == sz) {
-		f.name = conf.rsList[idx].gsFile;
-	} else if (row == sz+1) {
-		f.name = conf.rsList[idx].fntFile;
-	} else if (row == sz+2) {
-		f.name = conf.rsList[idx].vBiosFile;
-	} else if (row == sz+3) {
-		f.name = conf.rsList[idx].sBiosFile;
+	} else switch (row - sz) {
+		case 0: f.name = conf.rsList[idx].gsFile; break;
+		case 1: f.name = conf.rsList[idx].fntFile; break;
+		case 2: f.name = conf.rsList[idx].vBiosFile; break;
+		case 3: f.name = conf.rsList[idx].sBiosFile; break;
+		case 4: f.name = conf.rsList[idx].fBiosFile; break;
+		case 5: f.name = conf.rsList[idx].hBiosFile; break;
 	}
 	eidx = row;
 	rseditor->edit(f);
@@ -1247,25 +1251,18 @@ void SetupWin::setRom(xRomFile f) {
 		conf.rsList[idx].roms.push_back(f);
 	} else if (eidx < sz) {
 		conf.rsList[idx].roms[eidx] = f;
-	} else if (eidx == sz) {
-		conf.rsList[idx].gsFile = f.name;
-	} else if (eidx == sz+1) {
-		conf.rsList[idx].fntFile = f.name;
-	} else if (eidx == sz+2) {
-		conf.rsList[idx].vBiosFile = f.name;
-	} else if (eidx == sz+3) {
-		conf.rsList[idx].sBiosFile = f.name;
+	} else switch(eidx - sz) {
+		case 0: conf.rsList[idx].gsFile = f.name; break;
+		case 1: conf.rsList[idx].fntFile = f.name; break;
+		case 2: conf.rsList[idx].vBiosFile = f.name; break;
+		case 3: conf.rsList[idx].sBiosFile = f.name; break;
+		case 4: conf.rsList[idx].fBiosFile = f.name; break;
+		case 5: conf.rsList[idx].hBiosFile = f.name; break;
 	}
 	rsmodel->fill(&conf.rsList[idx]);
 }
 
 // lists
-
-void SetupWin::buildpadlist() {
-//	QDir dir(conf.path.confDir.c_str());
-//	QStringList lst = dir.entryList(QStringList() << "*.pad",QDir::Files,QDir::Name);
-//	fillRFBox(ui.cbPadMap, lst);
-}
 
 void SetupWin::buildkeylist() {
 	QDir dir(conf.path.confDir.c_str());

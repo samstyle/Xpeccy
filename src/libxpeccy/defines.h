@@ -43,6 +43,9 @@ enum {
 	IRQ_FDC2_WR,
 	IRQ_FDD_RDY,	// fdd rdy signal changed
 	IRQ_HDD_PRI,
+	IRQ_SASI,
+	IRQ_SASI_DMAR,
+	IRQ_SASI_DMAW,
 	IRQ_SLAVE_PIC,	// pic
 	IRQ_MASTER_PIC,
 	IRQ_COM1,	// uart8250 com1 = mouse

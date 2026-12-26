@@ -150,13 +150,13 @@ void dma_wr(i8237DMA* dma, int reg, int ch, int val) {
 	switch (reg) {
 		case DMA_CR:
 			dma->ch[0].hold = !(~val & 3);		// mem-mem && hold address
-			dma->en = !!(val & 4);
-			printf("dma mem-mem: %i\n", val & 3);
+			dma->en = !(val & 4);			// 0 enabled, 1 disabled
+			printf("dma en: %i\n", dma->en);
 			break;
 		case DMA_RR:
 			break;
 		case DMA_CMR:		// channel mask register
-			dma->ch[val & 3].masked = (val & 4) ? 1 : 0;
+			dma->ch[val & 3].masked = !!(val & 4);
 			break;
 		case DMA_MR:		// mode reigster
 			dma->ch[val & 3].mode = val & 0xfc;
@@ -174,10 +174,10 @@ void dma_wr(i8237DMA* dma, int reg, int ch, int val) {
 			dma->ch[3].masked = 0;
 			break;
 		case DMA_WAMR:		// write all masks register
-			dma->ch[0].masked = (val & 1) ? 1 : 0;
-			dma->ch[1].masked = (val & 2) ? 1 : 0;
-			dma->ch[2].masked = (val & 4) ? 1 : 0;
-			dma->ch[3].masked = (val & 8) ? 1 : 0;
+			dma->ch[0].masked = !!(val & 1);
+			dma->ch[1].masked = !!(val & 2);
+			dma->ch[2].masked = !!(val & 4);
+			dma->ch[3].masked = !!(val & 8);
 			break;
 		case DMA_CH_BAR:
 			dma->ch[ch].bar = dma_wr_reg(dma, dma->ch[ch].bar, val) & 0xffff;

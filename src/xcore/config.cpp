@@ -183,6 +183,10 @@ void saveConfig() {
 			fprintf(cfile, "vga = %s\n", rms.vBiosFile.c_str());
 		if (!rms.sBiosFile.empty())
 			fprintf(cfile, "snd = %s\n", rms.sBiosFile.c_str());
+		if (!rms.fBiosFile.empty())
+			fprintf(cfile, "fdc = %s\n", rms.sBiosFile.c_str());
+		if (!rms.hBiosFile.empty())
+			fprintf(cfile, "hdc = %s\n", rms.sBiosFile.c_str());
 	}
 
 	fprintf(cfile, "\n[SOUND]\n\n");
@@ -301,6 +305,9 @@ void loadConfig() {
 	newrs.fntFile.clear();
 	newrs.gsFile.clear();
 	newrs.vBiosFile.clear();
+	newrs.sBiosFile.clear();
+	newrs.fBiosFile.clear();
+	newrs.hBiosFile.clear();
 	newrs.roms.clear();
 	conf.pal.clear();
 	shortcut_init();
@@ -517,6 +524,8 @@ void loadConfig() {
 						if (pnam=="font") rsListist.back().fntFile=fnam;
 						if (pnam=="vga") rsListist.back().vBiosFile=fnam;
 						if (pnam=="snd") rsListist.back().sBiosFile=fnam;
+						if (pnam=="fdc") rsListist.back().fBiosFile=fnam;
+						if (pnam=="hdc") rsListist.back().hBiosFile=fnam;
 					}
 					break;
 				case SECT_SOUND:

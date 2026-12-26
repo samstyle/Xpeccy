@@ -248,6 +248,8 @@ void cpuDestroy(CPU* cpu) {
 }
 
 void cpu_reset(CPU* cpu) {
+	cpu->intrq = 0;
+	cpu->inten = 0;
 	if (!cpu->core) return;
 	if (!cpu->core->reset) return;
 	cpu->core->reset(cpu);

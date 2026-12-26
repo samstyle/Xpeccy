@@ -164,6 +164,7 @@ typedef struct {
 	ataAddr(*decode)(int, int, int);
 	int(*read)(IDE*, ataAddr);
 	void(*write)(IDE*, ataAddr, int);
+	void(*tc)(IDE*);
 } IDECore;
 
 struct IDE {
@@ -180,8 +181,15 @@ struct IDE {
 		CMOS* cmos;		// pointer to ZXComp::CMOS
 		nvRam* nv;		// NVRAM
 	} smuc;
+	cbirq xirq;
+	void* xptr;
+
+	unsigned char* rom;
+	size_t romsz;
+
+	unsigned char resp[8];
 	bool flag[16];
-	int reg[16];
+	int reg[32];
 };
 
 IDE* ideCreate(int, cbirq, void*);
@@ -189,8 +197,11 @@ void ideDestroy(IDE*);
 int ideIn(IDE*, int, int*, int);
 int ideOut(IDE*, int, int, int);
 void ideReset(IDE*);
+void ide_tc(IDE*);
 void ideOpenFiles(IDE*);
 void ideCloseFiles(IDE*);
+void ideSetRomSize(IDE*, size_t);
+void ideLoadRom(IDE*, const char*);
 
 void ide_set_type(IDE*, int);
 void ideSetImage(IDE*,int,const char*);

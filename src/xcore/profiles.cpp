@@ -313,6 +313,20 @@ void prfSetRomset(xProfile* prf, std::string rnm) {
 			fpath = conf.path.romDir + SLASH + rset->sBiosFile;
 			tsLoadRom(prf->zx->ts, fpath.c_str());
 		}
+// load fdc bios
+		if (rset->fBiosFile.empty()) {
+			difSetRomSize(prf->zx->dif, 0);
+		} else {
+			fpath = conf.path.romDir + SLASH + rset->fBiosFile;
+			difLoadRom(prf->zx->dif, fpath.c_str());
+		}
+// load hdc bios
+		if (rset->hBiosFile.empty()) {
+			ideSetRomSize(prf->zx->ide, 0);
+		} else {
+			fpath = conf.path.romDir + SLASH + rset->hBiosFile;
+			ideLoadRom(prf->zx->ide, fpath.c_str());
+		}
 	} else {
 		printf("Can't find romset %s\n", rnm.c_str());
 	}

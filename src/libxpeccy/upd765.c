@@ -992,8 +992,8 @@ void uReset(FDC* fdc) {
 	fdc->resPos = 0;
 	for (int i = 0; i < 4; i++) {
 		fdc->srz[i] = 0x00;
-		fdc->pcn[i] = 0x00;
-		fdc->rdy[i] = 0;
+		fdc->pcn[i] = 0; // fdc->flop[i]->trk;
+		fdc->rdy[i] = fdc->flop[i]->rdy;
 	}
 	fdc->flp = fdc->flop[0];
 	fdc->intr = 0;		// uPD765 sends INT on start

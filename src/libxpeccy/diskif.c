@@ -350,13 +350,15 @@ void difSetHW(DiskIF* dif, int type) {
 
 FDC* fdc_create(cbirq cb, void* p) {
 	FDC* fdc = malloc(sizeof(FDC));
-	memset(fdc, 0x00, sizeof(FDC));
-	fdc->wait = -1;
-	fdc->plan = NULL;
-	fdc->xptr = p;
-	fdc->xirq = cb;
-	fdc->debug = 0;
-	fdc_set_hd(fdc, 0);
+	if (fdc) {
+		memset(fdc, 0x00, sizeof(FDC));
+		fdc->wait = -1;
+		fdc->plan = NULL;
+		fdc->xptr = p;
+		fdc->xirq = cb;
+		fdc->debug = 0;
+		fdc_set_hd(fdc, 0);
+	}
 	return fdc;
 }
 
@@ -388,14 +390,18 @@ void dif_align_flps(DiskIF* dif, FDC* fdc, int n0, int n1, int n2, int n3) {
 
 DiskIF* difCreate(int type, cbirq cb, void* p) {
 	DiskIF* dif = (DiskIF*)malloc(sizeof(DiskIF));
-	dif->fdc = fdc_create(cb, p);
-	fdc_set_irqn(dif->fdc, IRQ_FDC, IRQ_FDC_RD, IRQ_FDC_WR);
-	for (int i = 0; i < 4; i++) {
-		dif->flp[i] = flpCreate(i, dhw_irq, dif);		// NOTE: flp doesn't send signals from now
-		dif->fdc->flop[i] = dif->flp[i];
+	if (dif) {
+		memset(dif, 0, sizeof(DiskIF));
+		dif->rom = NULL;
+		dif->fdc = fdc_create(cb, p);
+		fdc_set_irqn(dif->fdc, IRQ_FDC, IRQ_FDC_RD, IRQ_FDC_WR);
+		for (int i = 0; i < 4; i++) {
+			dif->flp[i] = flpCreate(i, dhw_irq, dif);		// NOTE: flp doesn't send signals from now
+			dif->fdc->flop[i] = dif->flp[i];
+		}
+		dif->fdc->flp = dif->fdc->flop[0];
+		difSetHW(dif, type);
 	}
-	dif->fdc->flp = dif->fdc->flop[0];
-	difSetHW(dif, type);
 	return dif;
 }
 
@@ -436,4 +442,29 @@ int difIn(DiskIF* dif, int port, int* res, int dos) {
 void difTerminal(DiskIF* dif) {
 	if (dif->hw->term)
 		dif->hw->term(dif);
+}
+
+void difSetRomSize(DiskIF* dif, size_t sz) {
+	if (sz == 0) {
+		if (dif->rom) free(dif->rom);
+		dif->rom = NULL;
+		dif->romsz = 0;
+	} else {
+		dif->rom = realloc(dif->rom, sz);
+		dif->romsz = sz;
+	}
+}
+
+void difLoadRom(DiskIF* dif, const char* path) {
+	FILE* file = fopen(path, "rb");
+	if (!file) {
+		difSetRomSize(dif, 0);
+	} else {
+		fseek(file, 0, SEEK_END);
+		size_t sz = ftell(file);
+		difSetRomSize(dif, sz);
+		fseek(file, 0, SEEK_SET);
+		fread(dif->rom, sz, 1, file);
+		fclose(file);
+	}
 }

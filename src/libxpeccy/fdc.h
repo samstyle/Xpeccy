@@ -135,6 +135,10 @@ struct DiskIF {
 	unsigned flpch:1;	// flp changed (ibm)
 	unsigned inten:1;	// uPD765 interrupt enabled
 	int type;
+
+	unsigned char* rom;	// if present
+	size_t romsz;
+
 	Floppy* flp[4];
 	DiskHW* hw;
 	FDC* fdc;
@@ -153,5 +157,7 @@ int difIn(DiskIF*, int, int*, int);
 
 void difSetHW(DiskIF*, int);
 void dif_align_flps(DiskIF*, FDC*, int, int, int, int);
+void difSetRomSize(DiskIF*, size_t);
+void difLoadRom(DiskIF*, const char*);
 
 void add_crc_16(FDC*, unsigned char);

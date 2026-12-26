@@ -474,16 +474,26 @@ void ataWr(ATADev* dev, int prt, unsigned short val) {
 
 // IDE interface
 
+void ide_irq(int t, void* p) {
+	IDE* ide = p;
+	ide->xirq(t, ide->xptr);
+}
+
 IDE* ideCreate(int tp, cbirq cb, void* p) {
 	IDE* ide = (IDE*)malloc(sizeof(IDE));
-	ide->master = ataCreate(IDE_NONE, cb, p, IRQ_HDD_PRI);
-	ide->slave = ataCreate(IDE_NONE, cb, p, IRQ_HDD_PRI);
-	ide->curDev = ide->master;
-	ide->smuc.fdd = 0xc0;
-	ide->smuc.sys = 0x00;
-	ide->smuc.nv = nvCreate();
-	//ide->type = tp;
-	ide_set_type(ide, tp);
+	if (ide) {
+		memset(ide, 0, sizeof(IDE));
+		ide->xirq = cb;
+		ide->xptr = p;
+		ide->master = ataCreate(IDE_NONE, ide_irq, ide, IRQ_HDD_PRI);
+		ide->slave = ataCreate(IDE_NONE, ide_irq, ide, IRQ_HDD_PRI);
+		ide->curDev = ide->master;
+		ide->smuc.fdd = 0xc0;
+		ide->smuc.sys = 0x00;
+		ide->smuc.nv = nvCreate();
+		//ide->type = tp;
+		ide_set_type(ide, tp);
+	}
 	return ide;
 }
 
@@ -513,6 +523,7 @@ void ata_load_hdi(ATADev* dev) {
 	dev->offset = fgeti(dev->file);		// header size = data offset
 	fgeti(dev->file);			// data size
 	dev->pass.bps = fgeti(dev->file);	// sector size
+	printf("hdi bps = %i\n", dev->pass.bps);
 	dev->pass.spt = fgeti(dev->file);	// sectors/track
 	dev->pass.hds = fgeti(dev->file);	// heads
 	dev->pass.cyls = fgeti(dev->file);	// cylinders
@@ -979,136 +990,362 @@ void ide_smk_wr(IDE* ide, ataAddr adr, int val) {
 }
 
 // upd7261 (nec pc98xx)
-// expected: wr 1,08; wr 1,40; rd 1, bit5 must be 0
-//		wr 1,00; rd 1, b6,7 must be 0		// invalid com ?
+// a0 = 0: rd/wr controller data
+// a0 = 1: rd status/wr command
 
-#define flgBSY	flag[0]		// 0 when waiting command
-#define flgCOM	flag[1]		// if (bsy==1): 1:command written, waiting for regPCNT param, 0:execution phase
-#define flgDRQ	flag[2]
+enum {
+	SASI_IDLE = 0,		// drq=1, bsy=0, cxd=0, ixo=0, msg=0 wr80h is target, exit by sel 0->1 to cbd
+	SASI_COM,		// drq=1, bsy=1, cxd=1, ixo=0, msg=0 wr80h is cdb command, calc cdb len, go to cbd
+	SASI_CDB,		// drq=1, bsy=1, cxd=1, ixo=0, msg=0 wr80h is cdb, call exec after <cdb len> (excluding command)
+	SASI_ARG,		// [OPTIONAL] drq=1, bsy=1, cxd=0, ixo=0, msg=0 wr80h is cdb arguments, exit after [count] bytes, go to exec
+	SASI_RDAT,		// [OPTIONAL] execution, read data from device
+	SASI_WDAT,		// [OPTIONAL] execution, write data to device
+	SASI_RESP,		// [OPTIONAL] drq=1, bsy=1, cxd=1, ixo=1, msg=0 rd80h is command response, go to stat
+	SASI_STAT,		// drq=1, bsy=1, cxd=1, ixo=1, msg=0 rd80h is status byte (0 succes, 1 error...), go to message
+	SASI_MSG		// drq=1, bsy=1, cxd=1, ixo=1, msg=1 rd80h is message byte, go to idle
+};
 
-#define regERR	reg[4]		// command execution result (b5,6 of status reg)
-#define regCNT	reg[5]		// 1 to regPCNT = param number
-#define regPCNT reg[6]		// waited params count for given command
-#define regCOM	reg[7]
-#define regPAR(_n) reg[7+(_n)]
+#define flgBSY	flag[0]		// 0:idle (wr 80h is target byte); 1:wr 80h is cdb/arg data
+#define flgDRQ	flag[1]
+#define flgCXD	flag[2]		// 0:waiting for additional data (example:10 bytes after C2 CDB), 1:waiting for CDB data
+#define flgIXO	flag[3]
+#define flgINT	flag[4]
+#define flgMSG	flag[6]		// read msg from 80h (bsy=0 afer reading)
+
+#define regRPOS reg[0]		// command response params
+#define regRCNT	reg[1]
+#define regCNT	reg[2]		// 0 is command, 1 to regPCNT = param number
+#define regPCNT reg[3]		// waited params count for given command + 1
+#define regSTAT	reg[4]
+#define regMSG	reg[5]
+#define regMODE	reg[6]
+#define regERR	reg[7]
+#define regOCR	reg[8]		// wr 82h
+#define regSCNT	reg[9]
+#define regCDB(_n) reg[16+((_n) & 15)]		// max CDB 12bytes
 
 ataAddr ide_pc98_decode(int port, int dosen, int wr) {
 	ataAddr res;
 	res.iorq = ((port & 0x00fd) == 0x80);
 	res.port = (port >> 1) & 1;
-	res.hdd = 0;
+	res.hdd = 1;
 	res.high = 0;
 	return res;
 }
 
+void sasi_resp(IDE* ide, int n) {
+	ide->regRCNT = n;
+	ide->regRPOS = 0;
+	ide->flgIXO = 1;
+	ide->flgCXD = !n;
+	ide->regMODE = n ? SASI_RESP : SASI_STAT;
+}
+
+void sasi_int(IDE* ide) {
+	ide->flgINT = 1;
+	if (ide->regOCR & 1) {		// if int enabled
+		ide->xirq(IRQ_SASI, ide->xptr);
+	}
+}
+
+int sasi_get_lba(IDE* ide) {
+	int lba = (ide->regCDB(1) << 16);
+	lba |= (ide->regCDB(2) << 8);
+	lba |= (ide->regCDB(3));
+	lba &= 0x1fffff;
+	return lba;
+}
+
+// 00: test unit ready
+void sasi_com00(IDE* ide) {
+	if (ide->curDev->file) {
+		ide->regSTAT = 0x00;	// success
+	} else {
+		ide->regSTAT = 0x02;	// not ready
+		ide->regERR = 0x04;
+	}
+	ide->regMSG = 0x00;
+	sasi_resp(ide, 0);
+	sasi_int(ide);
+}
+
+// 01: recalibrate (pos @ track 0)
+void sasi_com01(IDE* ide) {
+	ide->curDev->lba = 0;
+	ide->regSTAT = 0x00;
+	ide->regMSG = 0x00;
+	sasi_resp(ide, 0);
+	sasi_int(ide);
+}
+
+// 03: request sense (get erorr information)
+// resp: +0 error class/error code
+//	+1-3 LBA
+void sasi_com03(IDE* ide) {
+	ide->resp[0] = ide->regERR;	// 04:not ready, 10:id crc, 14:record not found, 21:illegal address
+	ide->resp[1] = (ide->curDev->lba >> 16) & 0x1f;
+	ide->resp[2] = (ide->curDev->lba >> 8) & 0xff;
+	ide->resp[3] = ide->curDev->lba & 0xff;
+	// stat&FC=A4
+	sasi_resp(ide, 4);
+	ide->regSTAT = 0x00;
+	ide->regMSG = 0x00;
+}
+
+// 08:read
+// [1,2,3]=lba, [4]=block count (00=100), [5]=control
+void sasi_com08(IDE* ide) {
+	ATADev* dev;
+	if (ide->regMODE == SASI_CDB) {
+		int lba = sasi_get_lba(ide);
+		ide->curDev->lba = lba;
+		dev = ide->curDev;
+		ata_rd_sector(dev->file, dev->lba, dev->pass.bps, dev->offset, (char*)dev->buf.data);
+		dev->buf.pos = 0;
+		ide->regSCNT = ide->regCDB(4);
+		ide->regMODE = SASI_RDAT;
+		if (ide->regOCR & 2) {			// dmae
+			ide->xirq(IRQ_SASI_DMAR, ide->xptr);
+		}
+	} else if (ide->regMODE == SASI_RDAT) {		// called after sector reading, go to next lba (if blocks > 0)
+		ide->regSCNT--;
+		if (ide->regSCNT == 0) {		// end of transfer
+			ide->regSTAT = 0;
+			ide->regMSG = 0;
+			sasi_resp(ide, 0);
+			sasi_int(ide);
+		} else {
+			dev = ide->curDev;
+			dev->lba++;
+			ata_rd_sector(dev->file, dev->lba, dev->pass.bps, dev->offset, (char*)dev->buf.data);
+			dev->buf.pos = 0;
+		}
+	}
+}
+
+// 0b: seek
+void sasi_com0B(IDE* ide) {
+	int lba = sasi_get_lba(ide);
+	ide->curDev->lba = lba;
+	if (lba > ide->curDev->maxlba) {
+		ide->regSTAT = 0x02;
+		ide->regERR = 0x21;
+	} else {
+		ide->regSTAT = 0x00;
+	}
+	ide->regMSG = 0x00;
+	sasi_resp(ide, 0);
+	sasi_int(ide);
+}
+
+// args: (regCDB(x+1))
+// +0,1		?
+// +2,3		hi,lo = heads count - 1
+// +4,5		hi,lo = cylinders count - 1
+// +6,7		lo,hi = reduced write cylinder (10 bits)
+// +8		0 (sector size - 00:256, 01:512)
+// +9		0
+// example: 01 01 00 03 01 54 40 00 00 00
+void sasi_comC2(IDE* ide) {
+	if (ide->regMODE == SASI_CDB) {		// after cdb
+		ide->flgCXD = 0;
+		ide->regPCNT = 11;
+		ide->regCNT = 1;
+		ide->regMODE = SASI_ARG;
+	} else {				// after args
+		// TODO: set drive params
+		ide->curDev->pass.bps = (ide->regCDB(9) & 1) ? 512 : 256;
+		ide->regSTAT = 0;
+		ide->regMSG = 0;
+		sasi_resp(ide, 0);
+	}
+}
+
 typedef struct {
-	int mask;
-	int val;
+	int com;
 	int pcnt;
-	void(*exec)(IDE*);
-} ideCallItem;
-ideCallItem pc98_ide_tab[] = {
-	{0x1e, 0x08, 0, NULL},		// detect error
-	{0x1e, 0x0a, 0, NULL},		// recalibrate
-	{0x1e, 0x0c, 2, NULL},		// seek
-	{0x1e, 0x0e, 6, NULL},		// format
-	{0x1e, 0x10, 3, NULL},		// verify id
-	{0x1e, 0x12, 3, NULL},		// read id
-	{0x1e, 0x14, 2, NULL},		// diagnostic
-	{0x1e, 0x16, 7, NULL},		// read data
-	{0x1e, 0x18, 7, NULL},		// check
-	{0x1e, 0x1a, 7, NULL},		// scan
-	{0x1e, 0x1c, 7, NULL},		// verify
-	{0x1e, 0x1e, 7, NULL},		// write data
-	{0x1e, 0x02, 1, NULL},		// sense interrupt status
-	{0x1e, 0x04, 8, NULL},		// specify
-	{0x1e, 0x06, 0, NULL},		// sense unit status
-	{0, 0, 0, NULL}
+	void(*call)(IDE*);
+} sasiComDsc;
+sasiComDsc sasi_com_tab[] = {
+	{0x00, 6, sasi_com00},		// 00 test unit ready (int)
+	{0x01, 6, sasi_com01},		// 01 recalibrate (int)
+	{0x03, 6, sasi_com03},		// 03 request sense (pio)
+	{0x04, 6, NULL},		// 04 format drive (int)
+	{0x05, 6, NULL},		// 05 verify (dma)
+	{0x06, 6, NULL},		// 06 format track (int)
+	{0x08, 6, sasi_com08},		// 08 read (dma)
+	{0x0a, 6, NULL},		// 0a write (dma)
+	{0x0b, 6, sasi_com0B},		// 0b seek (dma, int)
+	{0xc2, 10, sasi_comC2},		// c2 set drive parameters, +10 bytes (pio)
+	{0xc3, 10, NULL},		// c3 (int)
+	{-1, -1, NULL}
 };
 
-ideCallItem* ide_pc98_getcom(int val) {
-	ideCallItem* itm = pc98_ide_tab;
-	while((itm->mask != 0) && ((itm->val ^ val) & itm->mask)) {
+sasiComDsc* sasi_find_com(int com) {
+	sasiComDsc* itm = sasi_com_tab;
+	while ((itm->com != com) && (itm->com != -1))
 		itm++;
-	}
 	return itm;
 }
 
-// exec ide->regCOM, fifo is ide->regPAR[]
-void ide_pc98_exec(IDE* ide) {
-	ide->flgCOM = 0;
-	ideCallItem* itm = ide_pc98_getcom(ide->regCOM);
-	if (itm->mask == 0) {
-		ide->flgBSY = 0;
-		ide->regERR = 3;			// 11:invalid command
+void sasi_exec(IDE* ide) {
+	sasiComDsc* itm = sasi_find_com(ide->regCDB(0));
+	if (itm->call) {
+		itm->call(ide);
 	} else {
-		if (itm->exec) {
-			ide->flgBSY = 1;
-			ide->regERR = 0;		// 00:in progress
-			itm->exec(ide);
-		} else {
-			ide->flgBSY = 0;
-			ide->regERR = 2;		// 10:succes
-			printf("pc9801 ide exec com (NULL): %.2X\n", ide->regCOM);
-		}
+		printf("sasi com %.2X not implemented\n", ide->regCDB(0));
+		ide->xirq(IRQ_BRK, ide->xptr);	// debug: command not implemented yet
+		ide->regSTAT = 1;
+		ide->regMSG = 0;
+		ide->regMODE = SASI_STAT;
 	}
 }
 
-// adr.port = 0/1 (data/command-status)
-void ide_pc98_wr(IDE* ide, ataAddr adr, int val) {
-	if (adr.port & 1) {		// command
-		if (ide->flgBSY) {
-			if (ide->flgCOM) {	// write params
-				ide->regPAR(ide->regCNT) = val;
-				ide->regCNT++;
-				if (ide->regCNT > ide->regPCNT) {
-					ide_pc98_exec(ide);
-				}
-			} else {
-					// no effect?
-			}
-		} else {		// write command
-			ide->regCOM = val;
-			ideCallItem* itm = ide_pc98_getcom(val);
-			if (itm->mask == 0x00) {
-				ide->flgBSY = 0;
-				ide->regERR = 3;	// 11:invalid command
-			} else {
-				if (itm->pcnt) {		// params needed
-					ide->regCNT = 1;
-					ide->regPCNT = itm->pcnt;
-					ide->flgCOM = 1;
-				} else {			// no params, execute
-					ide_pc98_exec(ide);
-				}
-			}
-		}
-	} else {			// data
+// 0:command
+// 1:b5:slave, b0-4=LBA16-20
+// 2:LBA8-15
+// 3:LBA0-7
+// 4:block nr
+// 5:control
 
+// cmd b5,6,7 = group
+// group0 - 6 bytes CDB
+// group1 - 10 bytes
+// group2-4 - reserved
+// group5 - 12 bytes
+// group6,7 - vendor specific
+
+// adr.port = 0/1 (data/command-status)
+
+// behavior:
+// reset, wr 80,01 - this is device selection
+// SEL 0->1->0
+// c2,00,00,00,00,00 - set parameters. before each send (stat&FC=A8, cxd=1), after each send (stat&40=0)
+// then send 10 bytes of params. before each (stat&FC=A0, cxd=0), after each (stat&40=0)
+// (params: 01 01 00 03 01 54 40 00 00 00)
+// status: (stat&FC=AC). read from 80h, wait (stat&40=0)
+// msg: wait (stat&FC=BC), read 80h, wait (stat&40=0)
+// after msg wait (stat&FC=00) <- drq=0,ack=0,bsy=0,msg=0,cxd=0,ixo=0 during idle state
+void ide_pc98_wr(IDE* ide, ataAddr adr, int val) {
+	if (adr.port & 1) {		// OCR
+		// b0:inte
+		// b1:dmae
+		// b3:rst (1->0)
+		// b5:sel
+		// b6:nrdsw
+		// b7:chen (external only)
+		int oldocr = ide->regOCR;
+		ide->regOCR = val;
+		ide->flgINT = 0;
+		if ((oldocr & 8) && !(val & 8)) {	// reset 1->0
+			ide->flgBSY = 0;
+			ide->flgIXO = 0;
+			ide->flgCXD = 0;
+			ide->flgDRQ = 1;
+			ide->regMODE = SASI_IDLE;
+		} else if (!(oldocr & 0x20) && (val & 0x20)) {	// sel 0->1
+			ide->flgBSY = 1;		// bus is grabbed (this is not 'device busy' signal)
+			ide->regMODE = SASI_COM;
+		}
+	} else {			// com/data
+		switch (ide->regMODE) {
+			case SASI_IDLE:		// target byte (?)
+				// nothing changed, SASI_COM starts on OCR.SEL
+				break;
+			case SASI_COM:
+				ide->regCDB(0) = val;
+				ide->regCNT = 1;
+				switch(val & 0xe0) {
+					case 0x00: ide->regPCNT = 6; break;
+					case 0x20: ide->regPCNT = 10; break;
+					case 0xc0: ide->regPCNT = 6; break;
+					default: ide->regSTAT = 6; break;
+				}
+				ide->regMODE = SASI_CDB;
+				break;
+			case SASI_CDB:
+			case SASI_ARG:
+				ide->regCDB(ide->regCNT) = val;
+				ide->regCNT++;
+				if (ide->regCNT >= ide->regPCNT) {
+					if (ide->regMODE == SASI_CDB) {
+						ide->curDev = (ide->regCDB(1) & 0x20) ? ide->slave : ide->master;	// LUT
+						printf("sasi exec %.2X (%i)\n", ide->regCDB(0), !!(ide->regCDB(1) & 0x20));
+					}
+					sasi_exec(ide);
+				}
+				break;
+			case SASI_WDAT:
+				break;
+		}
 	}
 }
 
 int ide_pc98_rd(IDE* ide, ataAddr adr) {
-	int res = 0;
-	if (adr.port & 1) {		// status
-		// b7:busy (flgBSY)
-		// b5,6:execution status:00-in process,01-error,10-success,11-invalid command
-		// b4:sense interrupt status (IS comamnds must be called)
-		// b3:address mark not found (0)
-		// b2:ID crc error (0)
-		// b1:sector not found
-		// b0:DRQ (flgDRQ)
-		res = (ide->flgBSY << 7) | ((ide->regERR & 3) << 5) | (ide->flgDRQ);
-	} else {			// data
-
+	int res = -1;
+	if (adr.port & 1) {		// ISR
+		if (ide->regOCR & 0x40)	{	// NRDSW
+			// b0:int
+			// b2:ixo (0:in, 1:out)
+			// b3:cxd (0:cmd, 1:data)
+			// b4:msg
+			// b5:bsy
+			// b6:ack (external only)
+			// b7:req (drq)
+			res = (ide->flgDRQ << 7) | (ide->flgBSY << 5) | (ide->flgMSG << 4) | (ide->flgCXD << 3) | (ide->flgIXO << 2) | (ide->flgINT);
+		} else {
+			// 9801f bios tests bit6,7==00
+			res = 0x00;	// CT=00, DTx=011
+			// DT values: 000-5.2MB, 001-10.5, 010-15.7, 011-20.9, 100-20.8, 101-31.2, 110-41.6, 111-unused
+		}
+	} else {
+		switch (ide->regMODE) {
+			case SASI_RDAT:
+				res = ide->curDev->buf.data[ide->curDev->buf.pos];
+				ide->curDev->buf.pos++;
+				if (ide->curDev->buf.pos >= ide->curDev->pass.bps) {
+					sasi_exec(ide);
+				}
+				break;
+			case SASI_RESP:
+				res = ide->resp[ide->regRPOS];
+				ide->regRPOS++;
+				if (ide->regRPOS >= ide->regRCNT) {
+					ide->flgCXD = 1;
+					ide->regMODE = SASI_STAT;
+				}
+				break;
+			case SASI_STAT:
+				res = ide->regSTAT;
+				ide->flgMSG = 1;
+				ide->regMODE = SASI_MSG;
+				break;
+			case SASI_MSG:
+				res = ide->regMSG;
+				ide->flgMSG = 0;
+				ide->flgBSY = 0;
+				ide->flgCXD = 0;
+				ide->flgIXO = 0;
+				ide->flgDRQ = 0;
+				ide->regMODE = SASI_IDLE;
+				break;
+			default:
+				res = 0xff;
+				break;
+		}
 	}
 	return res;
+}
+
+// terminal count: dma stops transfer data
+void ide_pc98_tc(IDE* ide) {
+	ide->regSCNT = 1;
+	sasi_exec(ide);
 }
 
 // others
 
 ataAddr ideDecoder(IDE* ide, int port, int dosen, int wr) {
-#if 1
 	ataAddr res;
 	res.port = 0xff;
 	res.iorq = 0;
@@ -1121,239 +1358,58 @@ ataAddr ideDecoder(IDE* ide, int port, int dosen, int wr) {
 		}
 	}
 	return res;
-#else
-	ataAddr res;
-	res.port = 0xff;
-	res.iorq = 0;
-	res.hdd = 0;
-	res.high = 0;
-	switch (ide->type) {
-		case IDE_ATM:
-			res.iorq = (((port & 0x001f) == 0x000f) && dosen) ? 1 : 0;
-			res.hdd = 1;
-			res.high = ((port & 0x1ff) == 0x10f) ? 1 : 0;
-			res.port = (port & 0xe0) >> 5;
-			break;
-		case IDE_NEMO_EVO:
-			res.iorq = (((port & 0xff) == 0xc8) || ((port & 0xff) == 0x11) || ((port & 0x1f) == 0x10)) ? 1 : 0;
-			res.hdd = 1;
-			res.high = ((port & 0xff) == 0x11) ? 1 : 0;
-			res.port = (port & 0xe0) >> 5;
-			break;
-		case IDE_NEMO:
-		case IDE_NEMOA8:
-			res.iorq = (dosen || (port & 6)) ? 0 : 1;
-			res.hdd = 1;
-			if (ide->type == IDE_NEMO) res.high = ((port & 0xe1) == 0x01) ? 1 : 0;
-			if (ide->type == IDE_NEMOA8) res.high = ((port & 0x1e0) == 0x100) ? 1 : 0;
-			res.port = (port & 0xe0) >> 5;		//  | (((port & 0x18) ^ 0x18) << 5) | 0x00f0);
-			break;
-		case IDE_SMUC:
-			res.iorq = (((port & 0x18a3) == 0x18a2) && dosen) ? 1 : 0;
-			res.hdd = ((port & 0xf8ff) == 0xf8be) ? 1 : 0;
-			if (port == 0xd8be) {
-				res.hdd = 1;
-				res.high = 1;
-			}
-			res.port = (port & 0x700) >> 8;
-			break;
-		case IDE_PROFI:
-			if (wr) port ^= 0x20;	// wr: eb -> cb; wr 0eb<->0cb; now rd/wr 0EB is data high
-			res.iorq = (((port & 0x00ff) == 0x00cb) || ((port & 0x7ff) == 0xeb)) ? 1 : 0;
-			if (port == 0x06ab) {
-				res.hdd = 0;
-				res.iorq = 1;
-			} else {
-				res.hdd = 1;
-			}
-			res.port = (port & 0x700) >> 8;
-			res.high = ((port & 0x7ff) == 0xeb) ? 1 : 0;
-			break;
-		case IDE_SMK:
-			res.iorq = ((port & 0xfff0) == 0xffe0) ? 1 : 0;
-			res.hdd = 1;
-			res.port = ((port >> 1) & 7) ^ 7;
-			res.high = 0;
-			if (port & 1) res.port |= 0x10;	// 0x16, 0x17
-			if (res.port == 0x10) {
-				res.high = 1;
-				res.port = HDD_DATA;
-			}
-			break;
-	}
-	return res;
-#endif
 }
 
 int ideIn(IDE* ide, int port, int* val, int dosen) {
 	ataAddr adr = ideDecoder(ide, port, dosen, 0);
 	if (!adr.iorq) return 0;
-#if 1
 	int res = 0xff;
 	if (ide->core) {
 		if (ide->core->read)
 			res = ide->core->read(ide, adr);
 	}
 	*val = res;
-#else
-	if (adr.hdd) {
-		if (ide->type == IDE_NEMO_EVO) {
-			if (adr.port == 0) {
-				if (adr.high) {
-					ide->hiTrig = 0;				// 11 : high, next 10 is low
-				} else {
-					if (ide->hiTrig) adr.high = 1;			// 10 : high byte
-					ide->hiTrig ^= 1;				// switch trigger
-				}
-			} else {
-				ide->hiTrig = 0;		// non-data ports : next 10 is low
-			}
-		}
-		if (adr.high) {
-			*val = ((ide->bus & 0xff00) >> 8);
-		} else {
-			ide->bus = ataRd(ide->curDev,adr.port);
-			*val = (ide->bus & 0x00ff);
-		}
-	} else {
-		if (ide->type == IDE_SMUC) {
-			//printf("smuc rd %.4X\n",port);
-			switch (port) {
-				case 0x5fba:		// version
-					*val = 0x28;	// 1
-					break;
-				case 0x5fbe:		// revision
-					*val = 0x40;	// 2
-					break;
-				case 0xffba:		// system
-					*val = (nvRd(ide->smuc.nv) ? 0xff : 0xbf);	// TODO: b7: INTRQ from HDD/CF, b6:SDA?
-					break;
-				case 0x7fba:		// virtual fdd
-					*val = ide->smuc.fdd | 0x3f;
-					break;
-				case 0x7ebe:		// pic (not used)
-				case 0x7fbe:
-					*val = 0xff;
-					break;
-				case 0xdfba:		// cmos
-					*val = (ide->smuc.sys & 0x80) ? 0xff : cmos_rd(ide->smuc.cmos, CMOS_DATA); // ide->smuc.cmos->data[ide->smuc.cmos->adr];
-					break;
-			}
-		}
-	}
-#endif
 	return 1;
 }
 
-// nedoos: write to 11:10 (nemo mode)
 int ideOut(IDE* ide, int port, int val,int dosen) {
 	ataAddr adr = ideDecoder(ide,port,dosen,1);
 	if (!adr.iorq) return 0;
-#if 1
 	if (adr.hdd && (adr.port == HDD_HEAD))
 		ide->curDev = (val & HDF_DRV) ? ide->slave : ide->master;	// write to head reg: select MASTER/SLAVE
 	if (ide->core) {
 		if (ide->core->write)
 			ide->core->write(ide, adr, val);
 	}
-#else
-	if (adr.hdd) {
-		if (adr.port == HDD_HEAD)
-			ide->curDev = (val & HDF_DRV) ? ide->slave : ide->master;	// write to head reg: select MASTER/SLAVE
-		if (ide->type == IDE_NEMO_EVO) {
-			if (adr.port == HDD_DATA) {
-				if (adr.high) {
-					ide->bus &= 0x00ff;
-					ide->bus |= (val << 8);
-					ide->hiTrig = 2;		// 11 : high, next 10 is low+wr
-				} else {
-					if (ide->hiTrig == 0) {		// 10 : low
-						ide->bus &= 0xff00;
-						ide->bus |= (val & 0xff);
-						ide->hiTrig = 1;
-					} else if (ide->hiTrig == 1) {	// 10 : high + wr
-						ide->bus &= 0x00ff;
-						ide->bus |= ((val & 0xff) << 8);
-						ataWr(ide->curDev,0,ide->bus);
-						ide->hiTrig = 0;
-					} else if (ide->hiTrig == 2) {	// 10 : low + wr (after 11)
-						ide->bus &= 0xff00;
-						ide->bus |= val;
-						ataWr(ide->curDev,0,ide->bus);
-						ide->hiTrig = 0;
-					}
-				}
-			} else {
-				ide->hiTrig = 0;		// non-data ports : next 10 is low
-				ataWr(ide->curDev,adr.port,val);
-			}
-		} else if (ide->type == IDE_SMK) {
-			if (adr.port == HDD_DATA) {
-				if (adr.high) {
-					ide->bus &= 0x00ff;
-					ide->bus |= ((val << 8) & 0xff);
-					ataWr(ide->curDev,adr.port,ide->bus);
-				} else {
-					ide->bus &= 0xff00;
-					ide->bus |= (val & 0xff);
-				}
-			} else {
-				ide->bus &= 0xff00;
-				ide->bus |= (val & 0xff);
-				ataWr(ide->curDev,adr.port,ide->bus);
-			}
-		} else {
-			if (adr.high) {
-				ide->bus &= 0x00ff;
-				ide->bus |= (val << 8);
-			} else {
-				ide->bus &= 0xff00;
-				ide->bus |= val;
-				ataWr(ide->curDev,adr.port,ide->bus);
-			}
-		}
-	} else {
-		if (ide->type == IDE_SMUC) {
-			//printf("smuc wr %.4X,%.2X\n",port,val);
-			switch (port) {
-				case 0xffba:			// system
-					ide->smuc.sys = val;
-					nvWr(ide->smuc.nv, val & 0x10, val & 0x40, val & 0x20);		// nv,sda,scl,wp
-					break;
-				case 0x7fba:			// virtual fdd
-					ide->smuc.fdd = val & 0xc0;
-					break;
-				case 0xdfba:			// cmos
-					if (ide->smuc.sys & 0x80) {		// data
-						cmos_wr(ide->smuc.cmos, CMOS_DATA, val);
-						// ide->smuc.cmos->data[ide->smuc.cmos->adr] = val;
-					} else {				// address
-						cmos_wr(ide->smuc.cmos, CMOS_ADR, val);
-						// ide->smuc.cmos->adr = val;
-					}
-					break;
-			}
-		}
-	}
-#endif
 	return 1;
+}
+
+void ide_tc(IDE* ide) {
+	if (!ide->core) return;
+	if (!ide->core->tc) return;
+	ide->core->tc(ide);
 }
 
 void ideReset(IDE* ide) {
 	ataReset(ide->master);
 	ataReset(ide->slave);
 	ide->curDev = ide->master;
+	ide->regOCR = 0;
+	ide->flgCXD = 0;
+	ide->flgIXO = 0;
+	ide->flgDRQ = 1;
+	ide->regMODE = SASI_IDLE;
 }
 
 IDECore ide_core_tab[] = {
-	{IDE_NEMO,	ide_nemo_decode,	ide_common_rd,	ide_common_wr},
-	{IDE_NEMOA8,	ide_nemoa8_decode,	ide_common_rd,	ide_common_wr},
-	{IDE_SMUC,	ide_smuc_decode,	ide_smuc_rd,	ide_smuc_wr},
-	{IDE_ATM,	ide_atm_decode,		ide_common_rd,	ide_common_wr},
-	{IDE_NEMO_EVO,	ide_nemoevo_decode,	ide_nemoevo_rd,	ide_nemoevo_wr},
-	{IDE_PROFI,	ide_profi_decode,	ide_common_rd,	ide_common_wr},
-	{IDE_SMK,	ide_smk_decode,		ide_common_rd,	ide_smk_wr},
-	{IDE_UPD7261,	ide_pc98_decode,	ide_pc98_rd,	ide_pc98_wr},
+	{IDE_NEMO,	ide_nemo_decode,	ide_common_rd,	ide_common_wr,	NULL},
+	{IDE_NEMOA8,	ide_nemoa8_decode,	ide_common_rd,	ide_common_wr,	NULL},
+	{IDE_SMUC,	ide_smuc_decode,	ide_smuc_rd,	ide_smuc_wr,	NULL},
+	{IDE_ATM,	ide_atm_decode,		ide_common_rd,	ide_common_wr,	NULL},
+	{IDE_NEMO_EVO,	ide_nemoevo_decode,	ide_nemoevo_rd,	ide_nemoevo_wr,	NULL},
+	{IDE_PROFI,	ide_profi_decode,	ide_common_rd,	ide_common_wr,	NULL},
+	{IDE_SMK,	ide_smk_decode,		ide_common_rd,	ide_smk_wr,	NULL},
+	{IDE_UPD7261,	ide_pc98_decode,	ide_pc98_rd,	ide_pc98_wr,	ide_pc98_tc},
 	{IDE_NONE,	NULL,			NULL,		NULL}
 };
 
@@ -1385,4 +1441,29 @@ void ideCloseFiles(IDE* ide) {
 	ide->master->file = NULL;
 	if (ide->slave->file) fclose(ide->slave->file);
 	ide->slave->file = NULL;
+}
+
+void ideSetRomSize(IDE* ide, size_t sz) {
+	if (sz < 1) {
+		if (ide->rom) free(ide->rom);
+		ide->rom = NULL;
+		ide->romsz = 0;
+	} else {
+		ide->rom = realloc(ide->rom, sz);
+		ide->romsz = sz;
+	}
+}
+
+void ideLoadRom(IDE* ide, const char* path) {
+	FILE* file = fopen(path, "rb");
+	if (!file) {
+		ideSetRomSize(ide, 0);
+	} else {
+		fseek(file, 0, SEEK_END);
+		size_t sz = ftell(file);
+		ideSetRomSize(ide, sz);
+		fseek(file, 0, SEEK_SET);
+		fread(ide->rom, sz, 1, file);
+		fclose(file);
+	}
 }

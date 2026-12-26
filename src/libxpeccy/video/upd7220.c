@@ -124,7 +124,7 @@ void upd7220_res(Video* vid, upd7220* upd) {
 // p3:7-3	cursor bottom line
 void upd7220_cchar(Video* vid, upd7220* upd) {
 	upd->ls = (upd->inbuf.data[1] & 0x1f) + 1;		// symbol line height-1
-	upd->crs.show = !!(upd->inbuf.data[1] & 0x80);
+	upd->crs.show = !(upd->inbuf.data[1] & 0x80);
 	upd->crs.start = upd->inbuf.data[2] & 0x1f;
 	upd->crs.blink = !(upd->inbuf.data[2] & 0x20);
 	upd->crs.brate = ((upd->inbuf.data[2] >> 6) & 3) | ((upd->inbuf.data[3] & 7) << 2);
@@ -546,7 +546,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					cdat = 0x00;
 				if (!(atr & 1)) cdat = 0x00;		// secret bit hiding glyph. fg color still visible if reverse=1
 				// cursor
-				if (upd->crs.show && ((adr & 0x1ffe) == (upd->crs.ead << 1))) {	// j here is rasterline inside charline
+				if (upd->crs.show && ((adr & 0x1ffe) == upd->crs.ead)) {	// j here is rasterline inside charline
 					if ((pln3 >= upd->crs.start) && (pln3 < upd->crs.end)) {
 						cdat ^= 0xff;
 					}

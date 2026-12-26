@@ -386,8 +386,10 @@ typedef struct {
 	std::string name;
 	std::string gsFile;		// general sound
 	std::string fntFile;		// charset
-	std::string vBiosFile;		// video bios
-	std::string sBiosFile;		// sound bios (or use GS bios?)
+	std::string vBiosFile;		// video bios (ibm)
+	std::string sBiosFile;		// soundboard bios (pc98xx)
+	std::string fBiosFile;		// fdc bios (pc98xx)
+	std::string hBiosFile;		// hdc bios (pc98xx)
 	QList<xRomFile> roms;
 } xRomset;
 
