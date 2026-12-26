@@ -21,6 +21,8 @@ typedef struct {
 	unsigned smm:1;		// special mask mode
 	unsigned srd:1;		// special rd (ocw3 bit1 = 1)
 	unsigned sdt:1;		// data for special rd from data port
+	unsigned spen:1;	// sp/en input: determinate master(1)/slave(0) in non-buffered mode
+	unsigned master:1;	// summary signal
 	unsigned char irr;	// input lines bits (1 = incomming int)
 	unsigned char imr;	// mask bits (1 = disabled)
 	unsigned char isr;	// on int send set bit in isr, reset in irr. on eoi reset bit in isr

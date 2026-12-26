@@ -321,7 +321,7 @@ void pc98xx_mem_map(Computer* comp) {
 
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
-	comp->DIPSW2 = 0x03;	// b2:40cpl; b5:disable hdd
+	comp->DIPSW2 = 0x13;	// b2:40cpl; b4:init memsw; b5:disable hdd
 	comp->DIPSW3 = 0x22;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
@@ -1492,6 +1492,9 @@ void pc98xx_init(Computer* comp) {
 	ide_set_type(comp->ide, IDE_UPD7261);
 	// pit
 	pit_set_frq(comp->pit, 2.4576);
+	// pic
+	comp->mpic->spen = 1;
+	comp->spic->spen = 0;
 	// dma
 	dma_set_cb(comp->dma1, pc98_dma_mrd, pc98_dma_mwr);					// mrd/mwr callbacks
 	dma_set_chan(comp->dma1, 0, pc98_dma_hdd_rd, pc98_dma_hdd_wr, pc98_dma_hdd_tc);

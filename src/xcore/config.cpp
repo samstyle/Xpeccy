@@ -184,9 +184,9 @@ void saveConfig() {
 		if (!rms.sBiosFile.empty())
 			fprintf(cfile, "snd = %s\n", rms.sBiosFile.c_str());
 		if (!rms.fBiosFile.empty())
-			fprintf(cfile, "fdc = %s\n", rms.sBiosFile.c_str());
+			fprintf(cfile, "fdc = %s\n", rms.fBiosFile.c_str());
 		if (!rms.hBiosFile.empty())
-			fprintf(cfile, "hdc = %s\n", rms.sBiosFile.c_str());
+			fprintf(cfile, "hdc = %s\n", rms.hBiosFile.c_str());
 	}
 
 	fprintf(cfile, "\n[SOUND]\n\n");

@@ -584,16 +584,24 @@ void ibm_reset(Computer* comp) {
 }
 
 void ibm_init(Computer* comp) {
-	comp->vid->nsPerDot = 1e9/60/comp->vid->full.x/comp->vid->full.y;
+	// video
+	comp->vid->nsPerDot = 1e9/60/comp->vid->full.x/comp->vid->full.y;	// 60fps
+	// fdc
 	fdc_set_hd(comp->dif->fdc, 1);
 	dif_align_flps(comp->dif, comp->dif->fdc, 0, 1, 2, 3);
+	// dma
 	dma_set_cb(comp->dma1, ibm_dma_mrd, ibm_dma_mwr);		// mrd/mwr callbacks
 	dma_set_chan(comp->dma1, 2, ibm_dma_flp_rd, ibm_dma_flp_wr, ibm_dma_flp_tc);	// ch2: fdc
 	dma_set_chan(comp->dma1, 3, ibm_dma_hdd_rd, ibm_dma_hdd_wr, NULL);	// ch3: hdd
 	dma_set_chan(comp->dma1, 1, ibm_dma1_rd_2, ibm_dma1_wr_2, NULL);
 	dma_set_chan(comp->dma2, 0, ibm_dma2_rd_1, ibm_dma2_wr_1, NULL);
 	comp->dma1->ch[2].blk = 1;		// block dma1 maintaining ch2 (fdc), it working through callbacks
+	// pic
+	comp->mpic->spen = 1;
+	comp->spic->spen = 0;
+	// pit
 	pit_set_frq(comp->pit, 1.1932);
+	// kbd/mouse
 	uart_set_type(comp->uart, UART_8250);
 	uart_set_irq(comp->uart, IRQ_COM1);
 	uart_set_dev(comp->uart, ibm_mouse_rd, ibm_mouse_wr, comp);	// connect serial mouse to COM1

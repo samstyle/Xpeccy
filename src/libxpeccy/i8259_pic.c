@@ -28,6 +28,11 @@ void pic_reset(PIC* pic) {
 	pic->isr = 0;
 	pic->rot = 0;
 	pic->pri = 0;
+	pic->icw1 = 0;
+	pic->icw2 = 0;
+	pic->icw3 = 0;
+	pic->icw4 = 0;
+	pic->master = (pic->icw4 & 8) ? !!(pic->icw4 & 4) : pic->spen;
 }
 
 // TODO: check irr bit and emit irq only if corresponding isr bit is 0
@@ -50,7 +55,7 @@ int pic_check_irr(PIC* pic) {
 			} else if (pic->irr & msk) {		// input signal present
 				if (!(pic->imr & msk)) {	// not masked
 					pic->num = lin;
-					if ((pic->icw4 & 4) && (pic->icw3 & msk)) {		// slave pic on this line (master only)
+					if ((pic->icw4 & 4) && pic->master) {		// slave pic on this line (master only)
 						pic->vec = -1;
 					} else {
 						pic->vec = (pic->icw2 & 0xf8) | lin;
@@ -114,7 +119,7 @@ int pic_ack(PIC* pic) {
 		pic_eoi(pic, n);
 		if (pic->rot) pic_rotate(pic, n);	// rotate priority (set num+1 as top prior)
 	}
-	if ((pic->icw4 & 4) && (pic->icw3 & (1 << n))) {
+	if (pic->master && (pic->icw3 & (1 << n))) {
 		return -1;	// slave (master only)
 	}
 	return (pic->icw2 & 0xf8) | (n & 7);
@@ -144,6 +149,7 @@ void pic_wr(PIC* pic, int adr, int data) {
 				break;
 			case PIC_ICW4:
 				pic->icw4 = data & 0xff;
+				pic->master = (pic->icw4 & 8) ? !!(pic->icw4 & 4) : pic->spen;
 				pic->mode = PIC_OCWX;
 				break;
 		}
