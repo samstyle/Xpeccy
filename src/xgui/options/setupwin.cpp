@@ -332,6 +332,7 @@ SetupWin::SetupWin(QWidget* par):QDialog(par) {
 	ui.hiface->addItem("ATM",IDE_ATM);
 	ui.hiface->addItem("Profi",IDE_PROFI);
 	ui.hiface->addItem("SMK512",IDE_SMK);
+	ui.hiface->addItem("SASI",IDE_SASI);
 	ui.hm_type->addItem(QIcon(":/images/cancel.png"),"Not connected",IDE_NONE);
 	ui.hm_type->addItem(QIcon(":/images/hdd.png"),"HDD (ATA)",IDE_ATA);
 	ui.hs_type->addItem(QIcon(":/images/cancel.png"),"Not connected",IDE_NONE);

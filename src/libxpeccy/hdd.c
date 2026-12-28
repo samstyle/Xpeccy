@@ -1098,11 +1098,13 @@ void sasi_com08(IDE* ide) {
 	ATADev* dev;
 	if (ide->regMODE == SASI_CDB) {
 		int lba = sasi_get_lba(ide);
-		ide->curDev->lba = lba;
 		dev = ide->curDev;
+		dev->lba = lba;
 		ata_rd_sector(dev->file, dev->lba, dev->pass.bps, dev->offset, (char*)dev->buf.data);
 		dev->buf.pos = 0;
 		ide->regSCNT = ide->regCDB(4);
+		ide->flgIXO = 0;
+		ide->flgCXD = 0;
 		ide->regMODE = SASI_RDAT;
 		if (ide->regOCR & 2) {			// dmae
 			ide->xirq(IRQ_SASI_DMAR, ide->xptr);
@@ -1119,6 +1121,35 @@ void sasi_com08(IDE* ide) {
 			dev->lba++;
 			ata_rd_sector(dev->file, dev->lba, dev->pass.bps, dev->offset, (char*)dev->buf.data);
 			dev->buf.pos = 0;
+		}
+	}
+}
+
+// 0a: write
+void sasi_com0A(IDE* ide) {
+	ATADev* dev;
+	if (ide->regMODE == SASI_CDB) {
+		int lba = sasi_get_lba(ide);
+		dev = ide->curDev;
+		dev->lba = lba;
+		dev->buf.pos = 0;
+		ide->regSCNT = ide->regCDB(4);
+		ide->flgIXO = 0;
+		ide->regMODE = SASI_WDAT;
+		if (ide->regOCR & 2) {			// dmae
+			ide->xirq(IRQ_SASI_DMAW, ide->xptr);
+		}
+	} else if (ide->regMODE == SASI_WDAT) {		// called after sector filled
+		dev = ide->curDev;
+		ata_wr_sector(dev->file, dev->lba, dev->pass.bps, dev->offset, (char*)dev->buf.data);
+		dev->buf.pos = 0;
+		dev->lba++;
+		ide->regSCNT--;
+		if (ide->regSCNT == 0) {	// end of transfer
+			ide->regSTAT = 0;
+			ide->regMSG = 0;
+			sasi_resp(ide, 0);
+			sasi_int(ide);
 		}
 	}
 }
@@ -1174,7 +1205,7 @@ sasiComDsc sasi_com_tab[] = {
 	{0x05, 6, NULL},		// 05 verify (dma)
 	{0x06, 6, NULL},		// 06 format track (int)
 	{0x08, 6, sasi_com08},		// 08 read (dma)
-	{0x0a, 6, NULL},		// 0a write (dma)
+	{0x0a, 6, sasi_com0A},		// 0a write (dma)
 	{0x0b, 6, sasi_com0B},		// 0b seek (dma, int)
 	{0xc2, 10, sasi_comC2},		// c2 set drive parameters, +10 bytes (pio)
 	{0xc3, 10, NULL},		// c3 (int)
@@ -1240,10 +1271,12 @@ void ide_pc98_wr(IDE* ide, ataAddr adr, int val) {
 		if ((oldocr & 8) && !(val & 8)) {	// reset 1->0
 			ide->flgBSY = 0;
 			ide->flgIXO = 0;
-			ide->flgCXD = 0;
+			ide->flgCXD = 1;
 			ide->flgDRQ = 1;
 			ide->regMODE = SASI_IDLE;
 		} else if (!(oldocr & 0x20) && (val & 0x20)) {	// sel 0->1
+			ide->flgDRQ = 1;
+			ide->flgCXD = 1;
 			ide->flgBSY = 1;		// bus is grabbed (this is not 'device busy' signal)
 			ide->regMODE = SASI_COM;
 		}
@@ -1270,12 +1303,18 @@ void ide_pc98_wr(IDE* ide, ataAddr adr, int val) {
 				if (ide->regCNT >= ide->regPCNT) {
 					if (ide->regMODE == SASI_CDB) {
 						ide->curDev = (ide->regCDB(1) & 0x20) ? ide->slave : ide->master;	// LUT
-						printf("sasi exec %.2X (%i)\n", ide->regCDB(0), !!(ide->regCDB(1) & 0x20));
+						ide->flgCXD = 0;
+						// printf("sasi exec %.2X (%i)\n", ide->regCDB(0), !!(ide->regCDB(1) & 0x20));
 					}
 					sasi_exec(ide);
 				}
 				break;
 			case SASI_WDAT:
+				ide->curDev->buf.data[ide->curDev->buf.pos] = val;
+				ide->curDev->buf.pos++;
+				if (ide->curDev->buf.pos >= ide->curDev->pass.bps) {
+					sasi_exec(ide);
+				}
 				break;
 		}
 	}
@@ -1409,8 +1448,8 @@ IDECore ide_core_tab[] = {
 	{IDE_NEMO_EVO,	ide_nemoevo_decode,	ide_nemoevo_rd,	ide_nemoevo_wr,	NULL},
 	{IDE_PROFI,	ide_profi_decode,	ide_common_rd,	ide_common_wr,	NULL},
 	{IDE_SMK,	ide_smk_decode,		ide_common_rd,	ide_smk_wr,	NULL},
-	{IDE_UPD7261,	ide_pc98_decode,	ide_pc98_rd,	ide_pc98_wr,	ide_pc98_tc},
-	{IDE_NONE,	NULL,			NULL,		NULL}
+	{IDE_SASI,	ide_pc98_decode,	ide_pc98_rd,	ide_pc98_wr,	ide_pc98_tc},
+	{IDE_NONE,	NULL,			NULL,		NULL,		NULL}
 };
 
 IDECore* find_ide_core(int id) {

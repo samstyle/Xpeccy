@@ -22,7 +22,7 @@ enum {
 	IDE_PROFI,
 	IDE_SMK,	// for BK
 	IDE_IBM,
-	IDE_UPD7261	// pc9801
+	IDE_SASI	// pc9801
 };
 // device select (+ IDE_NONE)
 enum {

@@ -321,7 +321,7 @@ void pc98xx_mem_map(Computer* comp) {
 
 void pc98xx_reset(Computer* comp) {
 	comp->DIPSW1 = 0x80;	// b0=0:15MHz dots, 50Hz frame in current layout
-	comp->DIPSW2 = 0x13;	// b2:40cpl; b4:init memsw; b5:disable hdd
+	comp->DIPSW2 = 0x23;	// b2:40cpl; b4:init memsw; b5:disable hdd
 	comp->DIPSW3 = 0x22;	// b0:fdc mode is fixed (0:controlled by BE); (if b0=1) b1:1mb fdc mode, 0 if 640kb
 	if (comp->cpu->core->type == CPU_V30) comp->DIPSW3 |= 0x80;	// b7=1
 	comp->portB = 0x00;	// b3:1=highres
@@ -1188,7 +1188,12 @@ int pc98_dma_hdd_rd(void* p, int* f) {
 }
 
 void pc98_dma_hdd_wr(int v, void* p, int* f) {
-	*f = 1;
+	Computer* comp = p;
+	if (comp->flgHDW) {
+		*f = ideOut(comp->ide, 0x80, v, 0);
+	} else {
+		*f = 0;
+	}
 }
 
 void pc98_dma_hdd_tc(void* p) {
@@ -1488,8 +1493,6 @@ void pc98xx_init(Computer* comp) {
 	flp_set_hd(comp->dif->flp[1], 1);
 	flp_set_hd(comp->dif->flp[2], 1);
 	flp_set_hd(comp->dif->flp[3], 1);
-	// hdc
-	ide_set_type(comp->ide, IDE_UPD7261);
 	// pit
 	pit_set_frq(comp->pit, 2.4576);
 	// pic
@@ -1500,6 +1503,7 @@ void pc98xx_init(Computer* comp) {
 	dma_set_chan(comp->dma1, 0, pc98_dma_hdd_rd, pc98_dma_hdd_wr, pc98_dma_hdd_tc);
 	dma_set_chan(comp->dma1, 2, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch2: 1mb fdc
 	dma_set_chan(comp->dma1, 3, pc98_dma_flp_rd, pc98_dma_flp_wr, pc98_dma_flp_tc);		// ch3: 640kb fdc (same one)
+	comp->dma1->ch[1].blk = 1;
 	comp->dma1->ch[2].blk = 1;
 	comp->dma1->ch[3].blk = 1;
 	// ym2203
