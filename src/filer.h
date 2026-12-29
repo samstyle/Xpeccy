@@ -48,6 +48,7 @@ enum {
 	FL_98HDM,
 	FL_98HDI,
 	FL_D88,
+	FL_98FDD
 };
 
 enum {

@@ -1092,6 +1092,18 @@ void sasi_com03(IDE* ide) {
 	ide->regMSG = 0x00;
 }
 
+void sasi_dummy(IDE* ide) {
+	ide->regSTAT = 0;
+	ide->regMSG = 0;
+	sasi_resp(ide, 0);
+	sasi_int(ide);
+}
+
+// 04:format drive (dummy)
+void sasi_com04(IDE* ide) {sasi_dummy(ide);}
+// 06:format trk (dummy)
+void sasi_com06(IDE* ide) {sasi_dummy(ide);}
+
 // 08:read
 // [1,2,3]=lba, [4]=block count (00=100), [5]=control
 void sasi_com08(IDE* ide) {
@@ -1201,9 +1213,9 @@ sasiComDsc sasi_com_tab[] = {
 	{0x00, 6, sasi_com00},		// 00 test unit ready (int)
 	{0x01, 6, sasi_com01},		// 01 recalibrate (int)
 	{0x03, 6, sasi_com03},		// 03 request sense (pio)
-	{0x04, 6, NULL},		// 04 format drive (int)
+	{0x04, 6, sasi_com04},		// 04 format drive (int)
 	{0x05, 6, NULL},		// 05 verify (dma)
-	{0x06, 6, NULL},		// 06 format track (int)
+	{0x06, 6, sasi_com06},		// 06 format track (int)
 	{0x08, 6, sasi_com08},		// 08 read (dma)
 	{0x0a, 6, sasi_com0A},		// 0a write (dma)
 	{0x0b, 6, sasi_com0B},		// 0b seek (dma, int)

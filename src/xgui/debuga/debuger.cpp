@@ -269,6 +269,7 @@ DebugWin::DebugWin(QWidget* par):QMainWindow(par) {
 	setTabPosition(Qt::AllDockWidgetAreas, QTabWidget::North);
 	setWindowTitle("Xpeccy deBUGa");
 	setWindowIcon(QIcon(":/images/bug.png"));
+	setDockNestingEnabled(true);
 
 	cw = new QWidget;
 	QWidget* wid_cpu = new QWidget;

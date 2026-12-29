@@ -78,7 +78,8 @@ static xFileTypeInfo ft_tab[] = {
 	{FL_98DCU, 1, ".dcu", "*.dcu", loadDCU, NULL, "pc98xx DCU disk image"},
 	{FL_98DCP, 1, ".dcp", "*.dcp", loadDCU, NULL, "pc98xx DCU disk image"},
 	{FL_D88, 1, ".d88", "*.d88", loadD88, saveD88, "pc98xx disk image"},
-	{FL_98HDM, 0, ".hdm", "*.hdm", loadHDM, NULL, "pc98xx HDM disk image"},
+	{FL_98HDM, 1, ".hdm", "*.hdm", loadHDM, NULL, "pc98xx HDM disk image"},
+	{FL_98FDD, 1, ".fdd", "*.fdd", loadFDD98, NULL, "pc98xx VFD disk image"},
 	{0, 0, NULL, NULL, NULL, NULL, NULL}
 };
 
@@ -112,8 +113,8 @@ static xFileGroupInfo fg_tab[] = {
 	{FG_BKTAPE, ".wav", -1, "BK tape", NULL, {FL_WAV, 0}},
 	{FG_BKRAW, "", -1, "BK raw file to tape", &ft_bktap,  {FL_BKRAWTAP, 0}},
 	{FG_PCDISK, "", 0, "FDD image", NULL, {FL_IMA, FL_PCIMG, 0}},
-	{FG_98DISKA, "", 0, "98xx FDD #1", NULL, {FL_98FDI, FL_98FIM, FL_98DCU, FL_98DCP, FL_D88, FL_98HDM, 0}},
-	{FG_98DISKB, "", 1, "98xx FDD #2", NULL, {FL_98FDI, FL_98FIM, FL_98DCU, FL_98DCP, FL_D88, FL_98HDM, 0}},
+	{FG_98DISKA, "", 0, "98xx FDD #1", NULL, {FL_98FDI, FL_98FIM, FL_98DCU, FL_98DCP, FL_D88, FL_98HDM, FL_98FDD, 0}},
+	{FG_98DISKB, "", 1, "98xx FDD #2", NULL, {FL_98FDI, FL_98FIM, FL_98DCU, FL_98DCP, FL_D88, FL_98HDM, FL_98FDD, 0}},
 	{FG_BKDISK, "", 0, "BK disk image", NULL, {FL_BKIMG, FL_BKBKD, FL_UDI, 0}},
 	{FG_RKSTAP, "", -1, "RKS to tape", &ft_rkstap, {FL_RKS, 0}},
 	{FG_RKSMEM, "", -1, "RKS to memory", NULL, {FL_RKS, 0}},

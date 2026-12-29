@@ -59,6 +59,7 @@ enum {
 
 	ERR_FIM_SIGN,
 	ERR_DCU_TYPE,
+	ERR_VFD_SIGN,
 
 	ERR_SCL_SIGN,		// scl signature error
 	ERR_SCL_MANY,		// too many files in scl
@@ -229,6 +230,7 @@ int loadFIM(Computer*,const char*,int);
 int loadDCU(Computer*,const char*,int);
 int loadD88(Computer*, const char*, int);
 int loadHDM(Computer*, const char*, int);
+int loadFDD98(Computer*, const char*, int);
 
 int saveD88(Computer*, const char*, int);
 

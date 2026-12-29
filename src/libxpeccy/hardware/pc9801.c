@@ -209,18 +209,27 @@ int pc98xx_snd_mrd(int adr, void* p) {
 	return tsReadRom(comp->ts, adr & 0x3fff);
 }
 
-int pc98xx_fdc_mrd(int adr, void* p) {
-	Computer* comp = p;
+// external bioses
+int pc98xx_fdc_mrd(Computer* comp, int adr) {
 	adr &= 0xfff;
 	if ((comp->dif->rom == NULL) || (adr >= comp->dif->romsz)) return 0xff;
 	return comp->dif->rom[adr];
 }
 
-int pc98xx_hdc_mrd(int adr, void* p) {
-	Computer* comp = p;
+int pc98xx_hdc_mrd(Computer* comp, int adr) {
 	adr &= 0xfff;
 	if ((comp->ide->rom == NULL) || (adr >= comp->ide->romsz)) return 0xff;
 	return comp->ide->rom[adr];
+}
+
+int pc98xx_rex_mrd(int adr, void* p) {
+	Computer* comp = p;
+	int res = -1;
+	switch((adr >> 12) & 15) {
+		case 0: res = pc98xx_fdc_mrd(comp, adr); break;		// d0000 (2hdif.rom, 4K)
+		case 7: res = pc98xx_hdc_mrd(comp, adr); break;		// d7000 (sasi.rom, 4K)
+	}
+	return res;
 }
 
 // adr bus width 20 bit
@@ -298,14 +307,14 @@ int pc98xx_hdc_mrd(int adr, void* p) {
 // e5000-e7fff - expansion roms (?)
 // e8000-fffff - bios
 
+// NOTE: minimum page size is 64K for 24bit address bus / 4K for 20bit
 void pc98xx_mem_map(Computer* comp) {
 	memSetBank(comp->mem, 0x00, MEM_RAM, 0, MEM_1M, pc98xx_ram_rd, pc98xx_ram_wr, comp);	// ram (1M, 640K enabled)
 	memSetBank(comp->mem, 0xa0, MEM_EXT, 0, MEM_128K, pc98xx_vid_rd, pc98xx_vid_wr, comp);	// video ram (128K)
 
 	memSetBank(comp->mem, 0xc0, MEM_EXT, 0, MEM_128K, NULL, NULL, comp);			// expand roms (128K), reserved
 	memSetBank(comp->mem, 0xcc, MEM_ROM, 1, MEM_16K, pc98xx_snd_mrd, NULL, comp);		// sound.rom (16K)
-	memSetBank(comp->mem, 0xd0, MEM_ROM, 2, MEM_4K, pc98xx_fdc_mrd, NULL, comp);		// 2hdif.rom (4K)
-	memSetBank(comp->mem, 0xd8, MEM_ROM, 3, MEM_4K, pc98xx_hdc_mrd, NULL, comp);		// sasi.rom (4K)
+	memSetBank(comp->mem, 0xd0, MEM_ROM, 2, MEM_64K, pc98xx_rex_mrd, NULL, comp);		// d0000-dffff : 2hdif.rom (4K), sasi.rom(4K)
 
 	memSetBank(comp->mem, 0xe0, MEM_EXT, 0, MEM_32K, pc98xx_vex_rd, pc98xx_vex_wr, comp);	// video ram (32K)
 	if (comp->flgRomIPL) {

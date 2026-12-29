@@ -66,6 +66,7 @@ void upd7220_reset(Video* vid, upd7220* upd) {
 	upd->off = 1;
 	vid->high = 0;
 	vid->nogfx = 0;
+	upd->crs.ead = -1;
 }
 
 void upd7220_start(Video* vid, upd7220* upd) {
@@ -476,7 +477,11 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 		if (on) {
 			//		slow=1, fast=0, pitch=80, aw=80, al=400, lc=0 - as must be
 			// TODO:	slow=0, fast=0, pitch=80, aw=80, al=400, lc=0 - wrong image (pressed vertically)
-			adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;
+			if (upd->linedbl) {
+				adr = (upd->zone.sad + (upd->lc >> 1) * upd->pitch) * 2;
+			} else {
+				adr = (upd->zone.sad + upd->lc * upd->pitch) * 2;
+			}
 			adr &= 0x7fff;					// lock in single plane
 			if (vid->vidPage & 1) adr |= MEM_128K;		// 2nd bank
 
@@ -514,10 +519,19 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 
 			pln0 = (upd->lc + vid->regLineSDR) & 0x1f;
 			pln1 = (pln0 < vid->regLineSUR) ? vid->regLineSSL : 0;
+			int ff = 0;
 
 			for(i = 0; i < 80; i++) {		// i < upd->aw * 2
 				chr.l = vid->oam[adr];		// ank/jis code (page,code)
 				chr.h = vid->oam[adr + 1];
+				// some games uses same codes for left/right half
+				if (chr.h && ((chr.l < 9) || (chr.l > 15))) {
+					if (ff) chr.l |= 0x80;
+					ff = !ff;
+				} else {
+					ff = 0;
+				}
+
 				atr = (vid->oam[adr | 0x2000]); // | (vid->ram[adr + 0x2001] << 8);	// char attribute
 				fc = brg_to_grb[(atr >> 5) & 7];					// color
 
@@ -526,7 +540,7 @@ void upd_line(Video* vid, upd7220* upd, unsigned char* buf, int on) {
 					pln2 = (pln3 + pln1) & 0x1f;
 					cadr = (chr.h & 0x7f) + (chr.l & 0x7f) * 0x60 + 0x40;	// jis -> index (msb-lsb order)
 					cadr = (cadr << 5) + (pln2 & 0x0f);			// 16x16 jis chars
-					if ((chr.l & 0x80) || (chr.h & 0x80)) cadr += 0x10;				// right side (meet both variants)
+					if ((chr.l & 0x80) || (chr.h & 0x80)) cadr += 0x10;				// right side (meet all variants)
 				} else {		// ank
 					if (vid->high) {					// 8x16 chars
 						pln3 = upd->cl;
